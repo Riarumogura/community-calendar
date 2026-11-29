@@ -101,6 +101,11 @@ try {
 } catch { /* 無視 */ }
 $<HTMLInputElement>('calId').addEventListener('change', () => setCalId(calId()));
 
+const standalone =
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+$('mode').textContent = '表示モード: ' + (standalone ? 'ホーム画面のアプリ' : 'ブラウザのタブ');
+
 const loginBtn = $<HTMLButtonElement>('login');
 if (env.googleClientId === 'placeholder') {
   $('warn').hidden = false;

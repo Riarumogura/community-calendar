@@ -32,6 +32,21 @@ export default defineConfig({
         ],
       },
     }),
+    {
+      // 検証ページには専用 manifest だけを使わせる（PWA プラグインが注入した本体の manifest を差し替える）
+      name: 'spike-own-manifest',
+      enforce: 'post',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html, ctx) {
+          if (!ctx.path.includes('/spike/')) return html;
+          return html.replace(
+            /<link rel="manifest" href="[^"]*">/g,
+            '<link rel="manifest" href="/community-calendar/spike/manifest.webmanifest">',
+          );
+        },
+      },
+    },
   ],
   test: {
     environment: 'jsdom',

@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="カレンダー検証" />
+    <link rel="apple-touch-icon" href="/community-calendar/icons/icon-192.png" />
     <title>検証ページ（使い捨て）</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
@@ -25,6 +29,7 @@
   </head>
   <body>
     <h1>検証ページ（使い捨て）</h1>
+    <div id="mode"></div>
     <div id="warn" hidden>クライアント ID が未設定です</div>
 
     <h2>1. ログイン</h2>
