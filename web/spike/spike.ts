@@ -191,10 +191,16 @@ $('createEvent').addEventListener('click', async () => {
 $('deleteCal').addEventListener('click', async () => {
   const title = '検証用カレンダーを削除';
   if (!needCal(title)) return;
-  const r = await call(title, 'DELETE', `/calendars/${encodeURIComponent(calId())}`);
+  const id = calId();
+  if (id === 'primary') return log(title, 'cc-spike 以外のカレンダーは削除しません', false);
+  const g = await call(title + '（確認）', 'GET', `/calendars/${encodeURIComponent(id)}`);
+  if (!g) return;
+  if (g.data?.summary !== 'cc-spike') return log(title, 'cc-spike 以外のカレンダーは削除しません', false);
+  const r = await call(title, 'DELETE', `/calendars/${encodeURIComponent(id)}`);
   if (r) {
     log(title, r.head, true);
     setCalId('');
+    try { localStorage.removeItem(KEY); } catch { /* 無視 */ }
   }
 });
 
