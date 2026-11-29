@@ -1,0 +1,11 @@
+{
+  "name": "community-calendar",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "pnpm -C web dev",
+    "build": "pnpm -C web build",
+    "test": "pnpm -r test"
+  }
+}
