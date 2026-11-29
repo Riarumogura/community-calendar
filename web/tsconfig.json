@@ -5,5 +5,5 @@
     "jsxImportSource": "solid-js",
     "types": ["vite/client", "vitest/globals"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "spike", "vite.config.ts"]
 }

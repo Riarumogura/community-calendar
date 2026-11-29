@@ -22,3 +22,40 @@ pnpm -C web build    # 本番ビルド
    - `VITE_APP_URL`: 公開 URL（`https://<ユーザー名>.github.io/community-calendar/`）
 
 main に push すると自動でビルド・配信されます。
+
+## Google Cloud の設定（オーナー作業）
+
+1. [Google Cloud Console](https://console.cloud.google.com/) で新しいプロジェクトを作成する
+2. 「API とサービス」→「ライブラリ」→ Google Calendar API を検索して「有効にする」
+3. 「API とサービス」→「OAuth 同意画面」を設定する
+   - User Type は「外部」、公開ステータスは「テスト」のまま
+   - スコープに次を追加する: `openid` `email` `profile` `https://www.googleapis.com/auth/calendar.events` `https://www.googleapis.com/auth/calendar.acls` `https://www.googleapis.com/auth/calendar.app.created` `https://www.googleapis.com/auth/calendar.calendarlist.readonly`
+   - テストユーザーにメンバー4人の Gmail を追加する
+4. 「認証情報」→「認証情報を作成」→「OAuth クライアント ID」→ アプリケーションの種類「ウェブ アプリケーション」
+   - 承認済みの JavaScript 生成元: `https://riarumogura.github.io` と `http://localhost:5173`
+   - リダイレクト URI は不要（トークンクライアントを使うため）
+5. 発行されたクライアント ID を、リポジトリの Settings → Secrets and variables → Actions → Variables の `VITE_GOOGLE_CLIENT_ID` に入れ、Actions の Pages ワークフローを再実行する
+
+注意:
+- 「テスト」状態の同意画面では「Google はこのアプリを確認していません」という警告が出る。テストユーザーは「詳細」→「（アプリ名）に移動」で進めてよい
+- テスト状態では、テストユーザーの同意・トークンは7日で失効する。切れたら再ログインして同意し直す
+
+## 検証ページの使い方
+
+URL: https://riarumogura.github.io/community-calendar/spike/ （使い捨て。検証後に削除する）
+
+各ボタンの確認内容:
+- ログイン: Google ログイン（GIS トークンクライアント）の成否、付与スコープ、有効期限（JST）
+- 他人のカレンダーを読む: 相手が共有してくれたカレンダーの今後30日の予定を読めるか（スコープ不足の 403 が出ないか）
+- 検証用カレンダーを作る: `cc-spike` を作成し、入力した相手に writer を付与
+- 招待つき予定を作る: 検証用カレンダーに相手を招待して予定を作り、相手の Google カレンダーに自動で入るか（`sendUpdates=all`）
+- 自分のカレンダーを相手に共有: 自分のメインカレンダーを相手に reader で共有（本実装の共有方法の確認）
+- 自分が所有するカレンダー一覧: `calendarList` で所有カレンダーが取れるか
+- 検証用カレンダーを削除: `cc-spike` の後片付け
+
+端末チェックリスト（それぞれでログインと各ボタンを試す）:
+- [ ] iPhone Safari のタブ
+- [ ] iPhone のホーム画面に追加した PWA
+- [ ] Android Chrome のタブ
+- [ ] Android のインストールした PWA
+- [ ] Discord のリンクから開いた場合

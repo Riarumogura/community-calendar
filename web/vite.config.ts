@@ -4,10 +4,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: '/community-calendar/',
+  build: {
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        spike: 'spike/index.html',
+      },
+    },
+  },
   plugins: [
     solid(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: { navigateFallbackDenylist: [/\/spike\//] },
       manifest: {
         name: 'コミュニティカレンダー',
         short_name: 'カレンダー',
