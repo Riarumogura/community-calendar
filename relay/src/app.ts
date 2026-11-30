@@ -20,10 +20,11 @@ declare module 'fastify' {
 }
 
 const str = { type: 'string' } as const;
+const dateTime = { type: 'string', format: 'date-time' } as const;
 const eventSchema = {
   type: 'object',
   required: ['title', 'start', 'end', 'attendeeEmails'],
-  properties: { title: str, start: str, end: str, attendeeEmails: { type: 'array', maxItems: 50, items: str } },
+  properties: { title: { type: 'string', maxLength: 200 }, start: dateTime, end: dateTime, attendeeEmails: { type: 'array', maxItems: 50, items: str } },
 };
 const configSchema = {
   type: 'object',
@@ -69,7 +70,7 @@ export function buildApp(deps: Deps) {
   const { verify, store, env } = deps;
   const app = Fastify({
     logger: deps.logger ?? true,
-    trustProxy: true,
+    trustProxy: '127.0.0.1',
     bodyLimit: 64 * 1024,
     // 余計なフィールドを黙って捨てず、型変換もせず、そのまま 400 にする
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false, useDefaults: false } },
@@ -112,30 +113,33 @@ export function buildApp(deps: Deps) {
     r.put<{ Body: CommunityConfig }>('/config', { schema: { body: configSchema } }, async (req, reply) => {
       if (!isOwner(req.email)) return reply.code(403).send({ error: 'forbidden' });
       if (!same(req.body.ownerEmail, env.OWNER_EMAIL)) return reply.code(400).send({ error: 'owner_mismatch' });
-      await store.write(req.body);
+      await store.update(() => req.body);
       return req.body;
     });
 
     r.patch<{ Body: { name?: string; calendarIds?: string[]; pictureUrl?: string } }>(
       '/config/members/me', { schema: { body: patchSchema } }, async (req, reply) => {
-        const c = await store.read();
-        if (!c) return reply.code(404).send({ error: 'not_found' });
-        if (!findMember(c, req.email)) return reply.code(403).send({ error: 'forbidden' });
         const name = req.body.name?.trim();
         if (name !== undefined && (name.length < 1 || name.length > 40)) return reply.code(400).send({ error: 'invalid_name' });
-        const next: CommunityConfig = {
-          ...c,
-          members: c.members.map((m): Member => {
-            if (!same(m.email, req.email)) return m;
-            return {
-              ...m,
-              ...(name !== undefined && { name }),
-              ...(req.body.calendarIds !== undefined && { calendarIds: req.body.calendarIds }),
-              ...(req.body.pictureUrl !== undefined && { pictureUrl: req.body.pictureUrl }),
-            };
-          }),
-        };
-        await store.write(next);
+        const st = { v: 'ok' as 'ok' | 'no_config' | 'not_member' };
+        const next = await store.update((c) => {
+          if (!c) { st.v = 'no_config'; return null; }
+          if (!findMember(c, req.email)) { st.v = 'not_member'; return null; }
+          return {
+            ...c,
+            members: c.members.map((m): Member => {
+              if (!same(m.email, req.email)) return m;
+              return {
+                ...m,
+                ...(name !== undefined && { name }),
+                ...(req.body.calendarIds !== undefined && { calendarIds: req.body.calendarIds }),
+                ...(req.body.pictureUrl !== undefined && { pictureUrl: req.body.pictureUrl }),
+              };
+            }),
+          };
+        });
+        if (st.v === 'no_config') return reply.code(404).send({ error: 'not_found' });
+        if (st.v === 'not_member') return reply.code(403).send({ error: 'forbidden' });
         return next;
       });
 
@@ -149,7 +153,9 @@ export function buildApp(deps: Deps) {
       try {
         if (!env.DISCORD_WEBHOOK_URL) throw new Error('webhook not configured');
         await deps.postDiscord(env.DISCORD_WEBHOOK_URL, { content, allowed_mentions: { parse: [] } });
-      } catch {
+      } catch (e) {
+        // 原因の把握用。Webhook URL・トークンは絶対に出さない（HTTP ステータスかエラー名だけ）
+        req.log.warn({ discordStatus: (e as { status?: number }).status, errName: (e as Error).name }, 'discord post failed');
         return reply.code(502).send({ error: 'discord_failed' });
       }
       return reply.code(204).send();

@@ -67,3 +67,19 @@ test('UTC 表記の時刻も JST で整形する', () => {
     ),
   ).toBe('🗑️ はやとさんが全体の予定を削除しました｜t｜12/12(土) 19:00–23:00');
 });
+
+test('クライアント由来の文字列は Discord Markdown をエスケープする', () => {
+  const out = formatNotify(
+    { kind: 'created', event: { title: '[click](https://evil.example) **bold**', start: '2026-12-12T19:00:00+09:00', end: '2026-12-12T23:00:00+09:00', attendeeEmails: ['m'] } },
+    '_x_', () => '||s||', URL,
+  );
+  expect(out).toBe('📅 \\_x\\_さんが全体の予定を作成しました｜\\[click\\]\\(https://evil.example\\) \\*\\*bold\\*\\*｜12/12(土) 19:00–23:00｜参加: \\|\\|s\\|\\|｜' + URL);
+});
+
+test('行頭の - もエスケープする', () => {
+  const out = formatNotify(
+    { kind: 'deleted', event: { title: '- a', start: '2026-12-12T19:00:00+09:00', end: '2026-12-12T23:00:00+09:00', attendeeEmails: [] } },
+    'h', nameOf, URL,
+  );
+  expect(out).toContain('｜\\- a｜');
+});

@@ -17,22 +17,27 @@ const hm = (iso: string) => {
 const range = (e: GroupEventSummary) => `${hm(e.start)}–${hm(e.end)}`;
 const dateRange = (e: GroupEventSummary) => `${dateText(e.start)} ${range(e)}`;
 
+// Discord の Markdown を無効化する（クライアント由来の文字列用）。固定の文言・URL には使わない。
+const esc = (s: string) => s.replace(/[\\*_~`|>#[\]()<]/g, '\\$&').replace(/^-/gm, '\\-');
+
 export function formatNotify(
   p: NotifyPayload,
   actorName: string,
   nameOf: (email: string) => string,
   appUrl: string,
 ): string {
+  const actor = esc(actorName);
+  const nm = (email: string) => esc(nameOf(email));
   if (p.kind === 'created') {
-    const names = p.event.attendeeEmails.map(nameOf).join('・');
-    return `📅 ${actorName}さんが全体の予定を作成しました｜${p.event.title}｜${dateRange(p.event)}｜参加: ${names}｜${appUrl}`;
+    const names = p.event.attendeeEmails.map(nm).join('・');
+    return `📅 ${actor}さんが全体の予定を作成しました｜${esc(p.event.title)}｜${dateRange(p.event)}｜参加: ${names}｜${appUrl}`;
   }
   if (p.kind === 'deleted') {
-    return `🗑️ ${actorName}さんが全体の予定を削除しました｜${p.event.title}｜${dateRange(p.event)}`;
+    return `🗑️ ${actor}さんが全体の予定を削除しました｜${esc(p.event.title)}｜${dateRange(p.event)}`;
   }
   const { before, after } = p;
-  const parts = [`✏️ ${actorName}さんが全体の予定を変更しました`, after.title, dateText(after.start)];
-  if (before.title !== after.title) parts.push(`タイトル: ${before.title} → ${after.title}`);
+  const parts = [`✏️ ${actor}さんが全体の予定を変更しました`, esc(after.title), dateText(after.start)];
+  if (before.title !== after.title) parts.push(`タイトル: ${esc(before.title)} → ${esc(after.title)}`);
   const sameDate = dateText(before.start) === dateText(after.start);
   if (range(before) !== range(after) || !sameDate) {
     parts.push(sameDate
@@ -41,8 +46,8 @@ export function formatNotify(
   }
   const was = new Set(before.attendeeEmails);
   const now = new Set(after.attendeeEmails);
-  const added = after.attendeeEmails.filter((e) => !was.has(e)).map(nameOf);
-  const removed = before.attendeeEmails.filter((e) => !now.has(e)).map(nameOf);
+  const added = after.attendeeEmails.filter((e) => !was.has(e)).map(nm);
+  const removed = before.attendeeEmails.filter((e) => !now.has(e)).map(nm);
   if (added.length || removed.length) {
     const seg: string[] = [];
     if (added.length) seg.push(`＋${added.join('・')}`);

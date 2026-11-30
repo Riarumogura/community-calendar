@@ -8,5 +8,5 @@ export const postDiscord: PostDiscord = async (webhookUrl, body) => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`discord responded ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error('discord responded with an error'), { status: res.status });
 };

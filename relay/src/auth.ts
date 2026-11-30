@@ -1,13 +1,13 @@
 import { OAuth2Client } from 'google-auth-library';
 
 export type VerifyAccessToken = (token: string) => Promise<{ email: string }>;
-type TokenInfoClient = { getTokenInfo(token: string): Promise<{ aud?: string; email?: string; email_verified?: boolean }> };
+type TokenInfoClient = { getTokenInfo(token: string): Promise<{ aud?: string; email?: string; email_verified?: boolean | string }> };
 
 export function createVerifier(clientId: string, client: TokenInfoClient = new OAuth2Client()): VerifyAccessToken {
   return async (token) => {
     const info = await client.getTokenInfo(token);
     if (info.aud !== clientId) throw new Error('aud mismatch');
-    if (!info.email || info.email_verified !== true) throw new Error('email not verified');
+    if (!info.email || (info.email_verified !== true && info.email_verified !== 'true')) throw new Error('email not verified');
     return { email: info.email };
   };
 }

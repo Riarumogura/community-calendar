@@ -31,3 +31,18 @@ test('同時に複数回書いても壊れず、最後の書き込みが残り�
   expect((await store.read())?.name).toBe('n19');
   expect(await readdir(dir)).toEqual(['config.json']);
 });
+
+test('update: 同時に別メンバーの名前を変えても両方残る／null なら書かない', async () => {
+  const store = createConfigStore(await mkdtemp(join(tmpdir(), 'cc-')));
+  const base = mk('c');
+  base.members.push({ email: 'b@example.com', name: 'B', color: '#2fb67c', calendarIds: [] });
+  await store.write(base);
+  const rename = (email: string, name: string) => store.update(async (c) => {
+    await new Promise((r) => setTimeout(r, 5));
+    return { ...c!, members: c!.members.map((m) => (m.email === email ? { ...m, name } : m)) };
+  });
+  await Promise.all([rename('owner@example.com', 'O2'), rename('b@example.com', 'B2')]);
+  expect((await store.read())!.members.map((m) => m.name)).toEqual(['O2', 'B2']);
+  expect(await store.update(() => null)).toBeNull();
+  expect((await store.read())!.members.map((m) => m.name)).toEqual(['O2', 'B2']);
+});

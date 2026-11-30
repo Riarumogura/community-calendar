@@ -5,6 +5,8 @@ import type { CommunityConfig } from '@community-calendar/shared';
 export type ConfigStore = {
   read(): Promise<CommunityConfig | null>;
   write(c: CommunityConfig): Promise<void>;
+  /** read + fn + write を直列チェーンの中で行う。fn が null を返したら書かない。 */
+  update(fn: (c: CommunityConfig | null) => CommunityConfig | null | Promise<CommunityConfig | null>): Promise<CommunityConfig | null>;
 };
 
 export function createConfigStore(dir: string): ConfigStore {
@@ -19,19 +21,27 @@ export function createConfigStore(dir: string): ConfigStore {
     await rename(tmp, file);
   };
 
+  const readOnce = async (): Promise<CommunityConfig | null> => {
+    try {
+      return JSON.parse(await readFile(file, 'utf8')) as CommunityConfig;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+  };
+  const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
+    const next = chain.then(job);
+    chain = next.catch(() => undefined); // 1 回の失敗で後続を止めない
+    return next;
+  };
+
   return {
-    async read() {
-      try {
-        return JSON.parse(await readFile(file, 'utf8')) as CommunityConfig;
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-        throw e;
-      }
-    },
-    write(c) {
-      const next = chain.then(() => writeOnce(c));
-      chain = next.catch(() => undefined); // 1 回の失敗で後続を止めない
+    read: readOnce,
+    write: (c) => enqueue(() => writeOnce(c)),
+    update: (fn) => enqueue(async () => {
+      const next = await fn(await readOnce());
+      if (next) await writeOnce(next);
       return next;
-    },
+    }),
   };
 }

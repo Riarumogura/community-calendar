@@ -1,6 +1,10 @@
 import { expect, test, vi } from 'vitest';
 import type { CommunityConfig, NotifyPayload } from '@community-calendar/shared';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { buildApp } from '../src/app.js';
+import { createConfigStore } from '../src/configStore.js';
 
 const ORIGIN = 'https://riarumogura.github.io';
 const env = {
@@ -22,7 +26,16 @@ const verify = async (t: string) => {
 };
 const setup = (initial: CommunityConfig | null = config(), e: Record<string, string | undefined> = env) => {
   let cur = initial;
-  const store = { read: async () => cur, write: async (c: CommunityConfig) => { cur = c; } };
+  let chain: Promise<unknown> = Promise.resolve();
+  const store = {
+    read: async () => cur,
+    write: async (c: CommunityConfig) => { cur = c; },
+    update: (fn: (c: CommunityConfig | null) => CommunityConfig | null | Promise<CommunityConfig | null>) => {
+      const n = chain.then(async () => { const next = await fn(cur); if (next) cur = next; return next; });
+      chain = n.catch(() => undefined);
+      return n;
+    },
+  };
   const postDiscord = vi.fn(async (_u: string, _b: { content: string; allowed_mentions: { parse: [] } }) => {});
   const app = buildApp({ verify, store, postDiscord, env: e as any, logger: false });
   return { app, postDiscord, get cur() { return cur; } };
@@ -119,7 +132,7 @@ test('POST /notify は content と allowed_mentions:{parse:[]} を送り、投�
 test('POST /notify は不正な body を 400、長すぎる本文は 2000 字以内に切る', async () => {
   const s = setup();
   expect((await s.app.inject({ method: 'POST', url: '/notify', headers: auth('b'), payload: { kind: 'nope' } })).statusCode).toBe(400);
-  const long = { kind: 'created', event: { ...ev, title: 'あ'.repeat(3000) } };
+  const long = { kind: 'created', event: { ...ev, attendeeEmails: Array.from({ length: 50 }, (_, i) => `${'あ'.repeat(60)}${i}@example.com`) } };
   expect((await s.app.inject({ method: 'POST', url: '/notify', headers: auth('b'), payload: long })).statusCode).toBe(204);
   const content = s.postDiscord.mock.calls[0]![1].content;
   expect(content.length).toBe(2000);
@@ -150,4 +163,23 @@ test('1 分 30 回を超えると 429（healthz は対象外）', async () => {
   for (let i = 0; i < 40; i++) expect((await app.inject('/healthz')).statusCode).toBe(200);
   for (let i = 0; i < 30; i++) expect((await app.inject({ url: '/config', headers: auth('b') })).statusCode).toBe(200);
   expect((await app.inject({ url: '/config', headers: auth('b') })).statusCode).toBe(429);
+});
+
+test('別メンバーの PATCH が同時に来ても両方保存される', async () => {
+  const store = createConfigStore(await mkdtemp(join(tmpdir(), 'cc-')));
+  await store.write(config());
+  const app = buildApp({ verify, store, postDiscord: async () => {}, env: env as any, logger: false });
+  const patch = (t: string, name: string) => app.inject({ method: 'PATCH', url: '/config/members/me', headers: auth(t), payload: { name } });
+  const rs = await Promise.all([patch('owner', 'O2'), patch('b', 'B2')]);
+  expect(rs.map((r) => r.statusCode)).toEqual([200, 200]);
+  expect((await store.read())!.members.map((m) => m.name)).toEqual(['O2', 'B2']);
+});
+
+test('POST /notify は title 201 文字・不正な日時を 400', async () => {
+  const { app } = setup();
+  const post = (event: object) => app.inject({ method: 'POST', url: '/notify', headers: auth('b'), payload: { kind: 'created', event } });
+  expect((await post({ ...ev, title: 'a'.repeat(201) })).statusCode).toBe(400);
+  expect((await post({ ...ev, title: 'a'.repeat(200) })).statusCode).toBe(204);
+  expect((await post({ ...ev, start: 'yesterday' })).statusCode).toBe(400);
+  expect((await post({ ...ev, end: '2026-13-40' })).statusCode).toBe(400);
 });
