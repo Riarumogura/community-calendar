@@ -1,0 +1,6 @@
+# /etc/caddy/Caddyfile
+# <IP-HYPHEN> は予約IPのドットをハイフンに変えたもの（例: 1-2-3-4 → 1-2-3-4.sslip.io）
+<IP-HYPHEN>.sslip.io {
+	encode gzip
+	reverse_proxy 127.0.0.1:8787
+}

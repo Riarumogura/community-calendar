@@ -1,0 +1,21 @@
+[Unit]
+Description=Memory ballast (keep A1 memory usage above Oracle idle-reclaim threshold)
+After=multi-user.target
+
+[Service]
+Type=simple
+User=ccrelay
+Group=ccrelay
+# 約1.5GiB を確保して全ページに触れ、常駐させる（6GBの25%）
+ExecStart=/usr/bin/python3 -c "import time; b = bytearray(1536 * 1024 * 1024); b[::4096] = b'\\x01' * len(b[::4096]); time.sleep(10**9)"
+Nice=19
+MemoryMax=1700M
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
