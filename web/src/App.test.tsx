@@ -234,6 +234,48 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: /月の全体の予定/ })).toBeTruthy();
   });
 
+  test('/event/new は新規作成画面（id が new の編集画面ではない）。?date= の日、19:00–21:00、自分だけ参加。作成すると月表示に戻る', async () => {
+    window.location.hash = '#/event/new?date=2030-12-12';
+    const getEvent = vi.spyOn(calendarApi, 'getEvent');
+    const insert = vi
+      .spyOn(calendarApi, 'insertGroupEvent')
+      .mockResolvedValue({ id: 'n1', iCalUID: 'n1@google.com', etag: '"1"', start: {}, end: {} });
+    const notify = vi.spyOn(relay, 'notify').mockResolvedValue(false);
+    await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
+
+    expect(await screen.findByRole('heading', { name: '予定を作る' })).toBeTruthy();
+    expect(getEvent).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('日付') as HTMLInputElement).value).toBe('2030-12-12');
+    expect((screen.getByLabelText('開始') as HTMLInputElement).value).toBe('19:00');
+    expect((screen.getByLabelText('終了') as HTMLInputElement).value).toBe('21:00');
+    expect((screen.getByLabelText('タイトル') as HTMLInputElement).value).toBe('');
+    expect((screen.getByRole('checkbox', { name: 'me' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: 'b' }) as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.input(screen.getByLabelText('タイトル'), { target: { value: 'ボドゲ会' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'b' }));
+    fireEvent.click(screen.getByRole('button', { name: '作成して招待を送る' }));
+
+    expect(await screen.findByText('Discord への投稿に失敗しました')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /月の全体の予定/ })).toBeTruthy();
+    expect(insert).toHaveBeenCalledWith('group-1', {
+      title: 'ボドゲ会',
+      start: new Date('2030-12-12T19:00:00+09:00'),
+      end: new Date('2030-12-12T21:00:00+09:00'),
+      attendeeEmails: ['me@example.com', 'b@example.com'],
+      updatedBy: 'me@example.com',
+    });
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'created' }));
+  });
+
+  test('/event/:id は編集画面', async () => {
+    window.location.hash = '#/event/ev1';
+    vi.spyOn(calendarApi, 'getEvent').mockRejectedValue(new Error('Calendar API 404: Not Found'));
+    await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
+    expect(await screen.findByText('この予定は見つかりません（削除された可能性があります）')).toBeTruthy();
+    expect(calendarApi.getEvent).toHaveBeenCalledWith('group-1', 'ev1');
+  });
+
   test('ログインでスコープが足りなければ案内を出す', async () => {
     vi.mocked(auth.signIn).mockRejectedValue(new Error('scopes_not_granted'));
     await signInWith(async () => ({ status: 'none' }));

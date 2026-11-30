@@ -1,0 +1,237 @@
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { useNavigate, useParams } from '@solidjs/router';
+import { TZDate } from '@date-fns/tz';
+import { describeChanges, diffDraft } from '../../domain/diff';
+import { draftFromGroupEvent, isEnded, type EventDraft } from '../../domain/eventForm';
+import { orderMembers } from '../../domain/members';
+import { toGroupEvent, type GroupEvent } from '../../domain/normalize';
+import { TZ } from '../../domain/time';
+import { AuthExpiredError } from '../../google/calendar';
+import { useMonth } from '../../state/monthData';
+import { calendarApi, config, relay, session } from '../../state/session';
+import { createActionRunner, DELETE_FAILED, removeGroupEvent, updateGroupEvent } from './actions';
+import ConfirmDialog from './ConfirmDialog';
+import EventForm, { ActionNotice, mdWeekday, useDraftMonthEvents } from './EventForm';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/** 変更前の比較に使う下書き（参加者は小文字のメール） */
+function baseDraft(g: GroupEvent): EventDraft {
+  const d = draftFromGroupEvent(g);
+  return { ...d, attendeeEmails: d.attendeeEmails.map((e) => e.toLowerCase()) };
+}
+
+/** 全体の予定の編集・削除。開くたびに最新の版（ETag）を読み込む */
+export default function EditEventPage() {
+  const params = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const m = useMonth();
+  const viewer = () => session()?.email ?? '';
+  const members = () => orderMembers(config()?.members ?? [], viewer());
+  const nameOf = (email: string) =>
+    config()?.members.find((x) => x.email.toLowerCase() === email.toLowerCase())?.name ?? email.split('@')[0];
+
+  const [state, setState] = createSignal<'loading' | 'ready' | 'notFound' | 'error'>('loading');
+  const [ev, setEv] = createSignal<GroupEvent>();
+  const [draft, setDraft] = createSignal<EventDraft>();
+  const [dialog, setDialog] = createSignal<'save' | 'delete' | null>(null);
+  const before = createMemo(() => {
+    const g = ev();
+    return g ? baseDraft(g) : undefined;
+  });
+  const runner = createActionRunner({
+    reload: () => void m.reload(),
+    done: () => navigate('/'),
+    onConflict: () => void load(),
+  });
+  const eventsByEmail = useDraftMonthEvents(m, () => draft()?.date);
+
+  async function load() {
+    const c = config();
+    if (!c) return;
+    try {
+      const raw = await calendarApi.getEvent(c.communityCalendarId, safeDecode(params.id));
+      if (raw.status === 'cancelled') {
+        setState('notFound');
+        return;
+      }
+      const g = toGroupEvent(raw);
+      setEv(g);
+      setDraft(baseDraft(g));
+      setState('ready');
+    } catch (e) {
+      if (e instanceof AuthExpiredError) runner.askLogin(() => void load());
+      else if (e instanceof Error && /^Calendar API (404|410)\b/.test(e.message)) setState('notFound');
+      else {
+        console.warn('event: load failed', e);
+        setState('error');
+      }
+    }
+  }
+  void load();
+
+  const deps = () => ({ api: calendarApi, relay, config: config()! });
+
+  function save() {
+    const g = ev();
+    const d = draft();
+    setDialog(null);
+    if (!g || !d) return;
+    const actor = viewer();
+    void runner.run(() => updateGroupEvent(deps(), g, d, actor));
+  }
+
+  function remove() {
+    const g = ev();
+    setDialog(null);
+    if (!g) return;
+    void runner.run(() => removeGroupEvent(deps(), g), DELETE_FAILED);
+  }
+
+  const back = () => navigate('/');
+  const ended = () => {
+    const g = ev();
+    return !!g && isEnded(g, new Date());
+  };
+  const changes = () => {
+    const b = before();
+    const d = draft();
+    return b && d ? describeChanges(diffDraft(b, { ...d, title: d.title.trim() }), nameOf) : [];
+  };
+
+  return (
+    <main class="ev">
+      <header class="ev__head">
+        <button type="button" class="ev__back" onClick={back}>
+          {ended() || state() !== 'ready' ? '戻る' : 'キャンセル'}
+        </button>
+        <h1>{ended() ? '予定' : '予定を編集'}</h1>
+      </header>
+      <Switch>
+        <Match when={state() === 'notFound'}>
+          <p class="error" role="alert">
+            この予定は見つかりません（削除された可能性があります）
+          </p>
+        </Match>
+        <Match when={state() === 'error'}>
+          <p class="error" role="alert">
+            予定を読み込めませんでした{' '}
+            <button type="button" onClick={() => void load()}>
+              もう一度試す
+            </button>
+          </p>
+        </Match>
+        <Match when={state() === 'loading'}>
+          <p class="ev-status" role="status">
+            読み込み中…
+          </p>
+          <ActionNotice runner={runner} />
+        </Match>
+        <Match when={state() === 'ready' && ev()}>
+          {(g) => (
+            <>
+              <div class="ev-tags">
+                <span class="ev-tag">全体の予定</span>
+                <Show when={ended()}>
+                  <span class="ev-tag ev-tag--ended">終了</span>
+                </Show>
+              </div>
+              <Meta ev={g()} nameOf={nameOf} />
+              <Show
+                when={!ended()}
+                fallback={
+                  <>
+                    <EndedView ev={g()} nameOf={nameOf} />
+                    <ActionNotice runner={runner} />
+                  </>
+                }
+              >
+                <EventForm
+                  draft={draft()!}
+                  onChange={setDraft}
+                  members={members()}
+                  eventsByEmail={eventsByEmail()}
+                  excludeICalUID={g().iCalUID}
+                  before={before()}
+                  submitLabel="変更を保存"
+                  onSubmit={() => setDialog('save')}
+                  disabled={runner.busy()}
+                >
+                  <ActionNotice runner={runner} />
+                </EventForm>
+              </Show>
+              <button type="button" class="ev-delete" disabled={runner.busy()} onClick={() => setDialog('delete')}>
+                全員の予定から削除
+              </button>
+              <Show when={dialog() === 'save'}>
+                <ConfirmDialog
+                  title={`「${g().title}」の変更を保存しますか？`}
+                  confirmLabel="保存する"
+                  onConfirm={save}
+                  onCancel={() => setDialog(null)}
+                >
+                  <ul>
+                    <For each={changes()}>{(c) => <li>{c}</li>}</For>
+                  </ul>
+                  <p class="ev-dialog__note">参加者には Google から変更のメールが届き、Discord にもお知らせします。</p>
+                </ConfirmDialog>
+              </Show>
+              <Show when={dialog() === 'delete'}>
+                <ConfirmDialog
+                  title={`『${g().title}』を全員の予定から削除しますか？ 参加者の Google カレンダーからこの予定が消えます。元に戻せません。`}
+                  confirmLabel="削除する"
+                  danger
+                  onConfirm={remove}
+                  onCancel={() => setDialog(null)}
+                />
+              </Show>
+            </>
+          )}
+        </Match>
+      </Switch>
+    </main>
+  );
+}
+
+function Meta(props: { ev: GroupEvent; nameOf: (email: string) => string }) {
+  const updated = () => {
+    const t = new TZDate(props.ev.updated.getTime(), TZ);
+    return `${t.getMonth() + 1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+  };
+  return (
+    <p class="ev-meta">
+      <span>作成: {props.nameOf(props.ev.creatorEmail)}</span>
+      <span>
+        最終更新: {props.nameOf(props.ev.updatedBy ?? props.ev.creatorEmail)} {updated()}
+      </span>
+    </p>
+  );
+}
+
+/** 終わった予定は編集できない。内容の表示だけ */
+function EndedView(props: { ev: GroupEvent; nameOf: (email: string) => string }) {
+  const d = () => draftFromGroupEvent(props.ev);
+  return (
+    <>
+      <dl class="ev-ro">
+        <dt>タイトル</dt>
+        <dd>{props.ev.title}</dd>
+        <dt>日時</dt>
+        <dd>
+          {mdWeekday(d().date)} {d().startTime}–{d().endTime}
+        </dd>
+        <dt>参加</dt>
+        <dd>{props.ev.attendees.map((a) => props.nameOf(a.email)).join('・')}</dd>
+      </dl>
+      <p class="ev-info">終わった予定は編集できません</p>
+    </>
+  );
+}

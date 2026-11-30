@@ -1,5 +1,5 @@
 import { createContext, createEffect, createSignal, Match, on, Show, Switch, useContext } from 'solid-js';
-import { HashRouter, Navigate, Route, useNavigate, type RouteSectionProps } from '@solidjs/router';
+import { HashRouter, Navigate, Route, type RouteSectionProps } from '@solidjs/router';
 import { env } from './env';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
@@ -24,6 +24,8 @@ import {
 } from './state/session';
 import { resetMonth } from './state/monthData';
 import DayPage from './ui/day/DayPage';
+import EditEventPage from './ui/event/EditEventPage';
+import NewEventPage from './ui/event/NewEventPage';
 import MonthPage from './ui/month/MonthPage';
 import CreateCommunity from './ui/setup/CreateCommunity';
 import Join from './ui/setup/Join';
@@ -40,21 +42,6 @@ function Home() {
 
 function Day() {
   return <DayPage onAuthExpired={useContext(ExpireContext)} />;
-}
-
-/** 予定の作成・編集は Task 12 で作る。それまでの仮の画面 */
-function Pending() {
-  const navigate = useNavigate();
-  return (
-    <main class="screen">
-      <p>準備中</p>
-      <div class="actions">
-        <button type="button" onClick={() => navigate('/')}>
-          戻る
-        </button>
-      </div>
-    </main>
-  );
 }
 
 /** ログイン・作成・参加・メンバー外・エラーの振り分け。home のときだけ各ルートの画面を出す */
@@ -197,8 +184,8 @@ export default function App() {
     <HashRouter root={Gate}>
       <Route path="/" component={Home} />
       <Route path="/day/:date" component={Day} />
-      <Route path="/event/new" component={Pending} />
-      <Route path="/event/:id" component={Pending} />
+      <Route path="/event/new" component={NewEventPage} />
+      <Route path="/event/:id" component={EditEventPage} />
       <Route path="*404" component={() => <Navigate href="/" />} />
     </HashRouter>
   );

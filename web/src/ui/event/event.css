@@ -1,0 +1,281 @@
+/* 予定の作成・編集・削除の画面 */
+.ev {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 8px 16px 32px;
+}
+
+.ev__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.ev__head h1 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.ev-status {
+  font-size: 14px;
+  color: #666666;
+}
+
+.ev-tags {
+  display: flex;
+  gap: 6px;
+}
+
+.ev-tag {
+  display: inline-block;
+  font-size: 12px;
+  color: #ffffff;
+  background: #e5484d;
+  border-radius: 4px;
+  padding: 1px 8px;
+}
+
+.ev-tag--ended {
+  background: #999999;
+}
+
+.ev-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 13px;
+  color: #666666;
+  margin: 4px 0 8px;
+}
+
+.ev-label {
+  display: block;
+  font-size: 13px;
+  color: #666666;
+  margin-bottom: 2px;
+}
+
+.ev input[type='date'],
+.ev input[type='time'] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 16px; /* iOS が入力時に拡大しない大きさ */
+  font-family: inherit;
+  color: inherit;
+  background: #ffffff;
+  border: 1px solid #c9ced6;
+  border-radius: 8px;
+}
+
+.ev input.is-changed {
+  border-color: #f0a020;
+  background: #fff8e6;
+}
+
+.ev-before {
+  font-size: 13px;
+  color: #b26a00;
+  margin: -8px 0 12px;
+}
+
+.ev-times {
+  display: flex;
+  gap: 8px;
+}
+
+.ev-times > label {
+  flex: 1;
+  min-width: 0;
+}
+
+button.ev-all {
+  min-height: 36px;
+  padding: 4px 16px;
+  margin: 4px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4f7cff;
+  background: #ffffff;
+  border: 1px solid #4f7cff;
+  border-radius: 999px;
+}
+
+button.ev-all.is-on {
+  color: #ffffff;
+  background: #4f7cff;
+}
+
+.ev-members {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.ev-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 2px;
+  border-bottom: 1px solid #eeeeee;
+  cursor: pointer;
+}
+
+.ev-member input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.ev-member__name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ev-member__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.ev-badge {
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.ev-badge--add {
+  background: #e6f6ee;
+  color: #1d8f5f;
+}
+
+.ev-badge--rm,
+.ev-badge--busy {
+  background: #fdecea;
+  color: #c0392b;
+}
+
+.ev-alert {
+  margin-top: 12px;
+  padding: 8px 10px;
+  font-size: 14px;
+  background: #fff6e5;
+  border: 1px solid #f0c36d;
+  border-radius: 8px;
+}
+
+.ev-alert p {
+  margin: 0;
+}
+
+.ev-alert p + p {
+  margin-top: 6px;
+}
+
+.ev-hint {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #c62828;
+}
+
+.ev-notice {
+  margin: 12px 0 0;
+}
+
+button.ev-submit {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  font-weight: 700;
+}
+
+button.ev-delete {
+  display: block;
+  width: 100%;
+  margin-top: 24px;
+  color: #d93025;
+  background: #ffffff;
+  border-color: #d93025;
+}
+
+button.danger {
+  color: #ffffff;
+  background: #d93025;
+  border-color: #d93025;
+}
+
+.ev-ro {
+  margin: 8px 0 0;
+}
+
+.ev-ro dt {
+  font-size: 13px;
+  color: #666666;
+}
+
+.ev-ro dd {
+  margin: 0 0 8px;
+}
+
+.ev-info {
+  padding: 8px 10px;
+  font-size: 14px;
+  color: #555555;
+  background: #f1f1f1;
+  border-radius: 8px;
+}
+
+.ev-dialog__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.ev-dialog {
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 16px;
+  background: #ffffff;
+  border-radius: 12px;
+}
+
+.ev-dialog__title {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.ev-dialog ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.ev-dialog__note {
+  margin: 0;
+  font-size: 13px;
+  color: #555555;
+}
+
+.ev-dialog__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.ev-dialog__actions button {
+  flex: 1;
+}

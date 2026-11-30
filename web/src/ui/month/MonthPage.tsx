@@ -1,9 +1,10 @@
-import { createEffect, For, Show } from 'solid-js';
+import { createEffect, For, onCleanup, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { GROUP_COLOR } from '@community-calendar/shared';
 import { orderMembers } from '../../domain/members';
 import { jstDateKey } from '../../domain/time';
 import { AuthExpiredError } from '../../google/calendar';
+import { flash, setFlash } from '../../state/flash';
 import { highlightedDate, setHighlightedDate, useMonth } from '../../state/monthData';
 import { config, session } from '../../state/session';
 import Legend from '../common/Legend';
@@ -27,6 +28,7 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
   createEffect(() => {
     if (authExpired()) props.onAuthExpired();
   });
+  onCleanup(() => setFlash(null)); // 予定の操作のあとの知らせは月表示を離れたら消す
 
   return (
     <main class="month">
@@ -46,6 +48,13 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
           </span>
         </Show>
       </header>
+      <Show when={flash()}>
+        {(f) => (
+          <p class="error" role="status">
+            {f()}
+          </p>
+        )}
+      </Show>
       <Legend members={members()} groupColor={groupColor()} />
       <Show when={failed()}>
         <p class="error" role="alert">
