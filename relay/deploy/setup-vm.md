@@ -30,6 +30,8 @@ free -m
 node -v                                   # システムの Node（v20）。変更しない
 sudo iptables -L INPUT -n --line-numbers  # 1:8080 2:RELATED,ESTABLISHED 3:icmp 4:lo 5:ssh 6:REJECT の想定
 sudo ss -ltnp | grep -E ':(80|443|8080|8787)\b'   # 8080 だけが使用中の想定
+# 既存サービスのベースライン（手順 7 の後とロールバック後に同じ値になること）
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz
 ```
 
 ## 2. iptables に 80 / 443 を追加
@@ -42,26 +44,37 @@ sudo iptables -L INPUT -n --line-numbers   # 80/443 が REJECT より前、8080 
 ```
 永続化。`netfilter-persistent` が入っているか確認し、なければ入れる。
 ```bash
-dpkg -s netfilter-persistent >/dev/null 2>&1 && echo installed || \
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent netfilter-persistent
+dpkg -s netfilter-persistent >/dev/null 2>&1 && echo installed || {
+  sudo apt-get -s install --no-upgrade iptables-persistent netfilter-persistent   # Remv / アップグレードが出たら中止
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-upgrade iptables-persistent netfilter-persistent
+}
 ```
 > **警告**: `save` は**現在のルール全体**を保存する。直前の `iptables -L` で 8080 と 22 の許可が入っていることを必ず確認してから実行する。
+保存前にバックアップと差分確認をする。
 ```bash
+[ -f /etc/iptables/rules.v4 ] && sudo cp -a /etc/iptables/rules.v4 /root/rules.v4.bak-$(date +%Y%m%d%H%M)
+sudo iptables-save > /tmp/rules.now
+sudo diff /root/rules.v4.bak-* /tmp/rules.now   # 差分が 80/443 の ACCEPT 行だけであること（バックアップが無い初回は iptables-save の内容で 8080/22 を目視確認）
 sudo netfilter-persistent save
 ```
+元に戻すとき: `sudo iptables-restore < /root/rules.v4.bak-<日時>` のあと `sudo netfilter-persistent save`。
 
 ## 3. Node.js 22（専用、`/opt/node22`）とCaddy
 
 **システムの Node は変えない。** 公式の linux-x64 tarball を `/opt/node22` に置き、中継だけがそれを使う。
 ```bash
-sudo apt-get update && sudo apt-get install -y curl rsync xz-utils ca-certificates gnupg
+sudo apt-get update
+# ドライラン: 「Remv」や、新規でないパッケージの「Inst ... [旧版]」(アップグレード) が出たら中止
+sudo apt-get -s install --no-upgrade curl rsync xz-utils ca-certificates gnupg
+sudo apt-get install -y --no-upgrade curl rsync xz-utils ca-certificates gnupg
 cd /tmp
 curl -fsSLO https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt
 F=$(grep -o 'node-v22[^ ]*-linux-x64\.tar\.xz' SHASUMS256.txt | head -1); echo "$F"
 curl -fsSLO "https://nodejs.org/dist/latest-v22.x/$F"
 grep " $F\$" SHASUMS256.txt | sha256sum -c -        # "OK" になること
 sudo mkdir -p /opt/node22
-sudo tar -xJf "$F" -C /opt/node22 --strip-components=1
+sudo tar -xJf "$F" -C /opt/node22 --strip-components=1 --no-same-owner
+sudo chown -R root:root /opt/node22
 /opt/node22/bin/node -v                              # v22.x
 node -v                                              # 相変わらず v20
 rm -f "$F" SHASUMS256.txt
@@ -69,15 +82,18 @@ rm -f "$F" SHASUMS256.txt
 
 Caddy（公式 apt リポジトリ）。Caddy は 80/443 だけを使い、8080 や既存サービスには触れない。
 ```bash
-sudo apt-get install -y debian-keyring debian-archive-keyring apt-transport-https
+sudo apt-get -s install --no-upgrade debian-keyring debian-archive-keyring apt-transport-https   # Remv / アップグレードが出たら中止
+sudo apt-get install -y --no-upgrade debian-keyring debian-archive-keyring apt-transport-https
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
-sudo apt-get update && sudo apt-get install -y caddy
+sudo apt-get update
+sudo apt-get -s install --no-upgrade caddy      # Remv / 既存パッケージのアップグレードが出たら中止
+sudo apt-get install -y --no-upgrade caddy
 ```
-`apt-get upgrade` は実行しない（既存サービスやシステムの Node に影響しうるため）。
+`apt-get upgrade` は実行しない。`install` には必ず `--no-upgrade` を付け、ドライランで既存パッケージの変更が出ないことを確認する（既存サービスと共有するパッケージを動かさないため）。
 
 ### 任意: 1GB のスワップ（安全余裕）
-スワップがないので、メモリ逼迫時の保険として作ってよい。**任意**。
+スワップがないので、メモリ逼迫時の保険として作ってよい。**任意**。ただしスワップを有効にすると、既存サービスの挙動も変わる（swappiness の既定 60 により、空きがあっても一部がスワップに出うる）。中継ユニットは `MemorySwapMax=0` でスワップ不使用にしてあるが、既存サービス側には効かない点を理解したうえで作ること。
 ```bash
 sudo fallocate -l 1G /swapfile && sudo chmod 600 /swapfile
 sudo mkswap /swapfile && sudo swapon /swapfile
@@ -145,7 +161,7 @@ sudo systemctl enable --now community-calendar-relay
 sudo systemctl reload caddy || sudo systemctl restart caddy
 systemctl status community-calendar-relay --no-pager
 curl -sS http://127.0.0.1:8787/healthz   # {"ok":true}
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/ || true   # 既存サービスが従来どおり応答すること（変更はしない）
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz   # 手順 1 のベースラインと同じ値であること
 ```
 任意: 疎通確認の cron（既存の crontab とは別ファイル）。
 ```bash
@@ -200,8 +216,12 @@ sudo rm -f /etc/apt/sources.list.d/caddy-stable.list /usr/share/keyrings/caddy-s
 sudo iptables -D INPUT -m state --state NEW -p tcp --dport 80 -j ACCEPT
 sudo iptables -D INPUT -m state --state NEW -p tcp --dport 443 -j ACCEPT
 sudo iptables -L INPUT -n --line-numbers     # 8080 と 22 が残っていることを確認してから
+[ -f /etc/iptables/rules.v4 ] && sudo cp -a /etc/iptables/rules.v4 /root/rules.v4.bak-$(date +%Y%m%d%H%M)
+sudo iptables-save > /tmp/rules.now
+sudo diff /etc/iptables/rules.v4 /tmp/rules.now   # 差分が 80/443 の ACCEPT 行の削除だけであること
 sudo netfilter-persistent save
+# 戻すとき: sudo iptables-restore < /root/rules.v4.bak-<日時>
 # スワップを作っていた場合（任意）
 sudo swapoff /swapfile && sudo rm /swapfile && sudo sed -i '\#^/swapfile #d' /etc/fstab
 ```
-最後に OCI コンソールのセキュリティリストから 80/443 のルールを削除し、`curl -sS http://127.0.0.1:8080/` などで既存サービスが生きていることを確認する。
+最後に OCI コンソールのセキュリティリストから 80/443 のルールを削除し、`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz` を実行し、手順 1 のベースラインと同じ値であることを確認する。

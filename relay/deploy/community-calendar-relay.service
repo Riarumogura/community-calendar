@@ -11,6 +11,7 @@ WorkingDirectory=/opt/community-calendar/relay
 EnvironmentFile=/etc/community-calendar/relay.env
 ExecStart=/opt/node22/bin/node /opt/community-calendar/relay/dist/server.js
 MemoryMax=200M
+MemorySwapMax=0
 Restart=always
 RestartSec=3
 
