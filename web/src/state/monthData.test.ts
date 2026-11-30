@@ -159,4 +159,21 @@ describe('useMonth', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expect(vi.mocked(calendarApi.listEvents).mock.calls.length).toBe(after);
   });
+
+  test('useMonth: goTo で指定の月へ移って読み込む（同じ月なら読み直さない）', async () => {
+    vi.spyOn(calendarApi, 'listEvents').mockResolvedValue([]);
+    let m!: ReturnType<typeof useMonth>;
+    const dispose = createRoot((d) => {
+      m = useMonth();
+      return d;
+    });
+    await waitFor(() => expect(m.data()?.month).toBe(1));
+    m.goTo(2027, 3);
+    expect([m.year(), m.month()]).toEqual([2027, 3]);
+    await waitFor(() => expect(m.data()?.month).toBe(3));
+    const calls = vi.mocked(calendarApi.listEvents).mock.calls.length;
+    m.goTo(2027, 3);
+    expect(vi.mocked(calendarApi.listEvents).mock.calls.length).toBe(calls);
+    dispose();
+  });
 });

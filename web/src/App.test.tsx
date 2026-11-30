@@ -224,11 +224,11 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Googleで続ける' })).toBeTruthy();
   });
 
-  test('日付を押すと日の詳細へ（Task 11 までは「準備中」、［戻る］で月表示）', async () => {
+  test('日付を押すと日の詳細へ、［戻る］で月表示', async () => {
     await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
     const now = new TZDate(Date.now(), 'Asia/Tokyo');
     fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${now.getMonth() + 1}月15日`) }));
-    expect(await screen.findByText('準備中')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /^\d{1,2}月15日\(.\)$/ })).toBeTruthy();
     expect(window.location.hash).toMatch(/^#\/day\/\d{4}-\d{2}-15$/);
     fireEvent.click(screen.getByRole('button', { name: '戻る' }));
     expect(await screen.findByRole('heading', { name: /月の全体の予定/ })).toBeTruthy();

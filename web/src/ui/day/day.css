@@ -1,0 +1,216 @@
+/* 日の詳細。縦の時間軸をメンバーの人数分の列に分ける */
+.day {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 0 6px;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.day__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.day__head h1 {
+  font-size: 1.15rem;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.day__status {
+  font-size: 13px;
+  color: #666666;
+}
+
+.day__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  position: relative;
+  border-top: 1px solid #e3e3e3;
+}
+
+.day-head {
+  display: grid;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #ffffff;
+  border-bottom: 1px solid #d0d0d0;
+}
+
+.day-head__cell {
+  min-width: 0;
+  padding: 4px 2px;
+  border-left: 1px solid #ececec;
+}
+
+.day-head__who {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.day-head__name {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-col__allday {
+  list-style: none;
+  margin: 3px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.day-body {
+  display: grid;
+  position: relative;
+  background-image: repeating-linear-gradient(to bottom, #e3e3e3 0, #e3e3e3 1px, transparent 1px, transparent 48px);
+}
+
+.day-axis {
+  position: relative;
+}
+
+.day-axis__h {
+  position: absolute;
+  right: 4px;
+  font-size: 10px;
+  color: #777777;
+  transform: translateY(2px);
+}
+
+.day-col {
+  position: relative;
+  min-width: 0;
+  border-left: 1px solid #ececec;
+}
+
+.day-col--error {
+  background: repeating-linear-gradient(135deg, #f2f2f2 0, #f2f2f2 6px, #e2e2e2 6px, #e2e2e2 12px);
+}
+
+.day-col__error {
+  position: sticky; /* 7 時までスクロールしていても見える */
+  top: 68px;
+  display: block;
+  padding-top: 8px;
+  text-align: center;
+  font-size: 11px;
+  color: #555555;
+}
+
+/* 予定のブロック。色は --ev-color */
+.day-ev {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 1px 3px;
+  border: 1px solid #ffffff;
+  border-radius: 4px;
+  background: var(--ev-color);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+}
+
+button.day-ev {
+  min-height: 0;
+  min-width: 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.day-ev__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: bold;
+}
+
+.day-ev__time {
+  white-space: nowrap;
+  font-size: 10px;
+  opacity: 0.9;
+}
+
+/* 空き時間の予定（誕生日など）は薄く */
+.day-ev--free {
+  opacity: 0.55;
+}
+
+/* 「いいえ」と返事した人の列の全体の予定は枠線だけ */
+.day-ev--declined {
+  background: transparent;
+  color: var(--ev-color);
+  border: 1.5px solid var(--ev-color);
+  opacity: 0.6;
+}
+
+.day-ev--allday {
+  position: static;
+  display: block;
+  padding: 1px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: bold;
+}
+
+.day-now {
+  position: absolute;
+  left: 34px;
+  right: 0;
+  height: 0;
+  border-top: 2px solid #e5484d;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.day-now::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5484d;
+}
+
+button.day__create {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 24px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  z-index: 5;
+}
+
+.day-head__axis {
+  align-self: end;
+  padding: 0 4px 4px 0;
+  text-align: right;
+  font-size: 9px;
+  color: #777777;
+}

@@ -109,6 +109,14 @@ function shift(delta: number) {
   void reload();
 }
 
+/** 日の詳細で、読み込んでいる月と違う月の日を開いたときにその月へ移る */
+function goTo(year: number, month: number) {
+  const cur = ym();
+  if (cur && cur.year === year && cur.month === month) return;
+  setYm({ year, month });
+  void reload();
+}
+
 function onVisibility() {
   if (document.visibilityState === 'visible') void reload();
 }
@@ -141,6 +149,7 @@ export function useMonth() {
     error,
     prev: () => shift(-1),
     next: () => shift(1),
+    goTo,
     reload,
   };
 }

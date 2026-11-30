@@ -23,6 +23,7 @@ import {
   setSession,
 } from './state/session';
 import { resetMonth } from './state/monthData';
+import DayPage from './ui/day/DayPage';
 import MonthPage from './ui/month/MonthPage';
 import CreateCommunity from './ui/setup/CreateCommunity';
 import Join from './ui/setup/Join';
@@ -37,7 +38,11 @@ function Home() {
   return <MonthPage onAuthExpired={useContext(ExpireContext)} />;
 }
 
-/** 日の詳細・予定の作成・編集は Task 11/12 で作る。それまでの仮の画面 */
+function Day() {
+  return <DayPage onAuthExpired={useContext(ExpireContext)} />;
+}
+
+/** 予定の作成・編集は Task 12 で作る。それまでの仮の画面 */
 function Pending() {
   const navigate = useNavigate();
   return (
@@ -191,7 +196,7 @@ export default function App() {
   return (
     <HashRouter root={Gate}>
       <Route path="/" component={Home} />
-      <Route path="/day/:date" component={Pending} />
+      <Route path="/day/:date" component={Day} />
       <Route path="/event/new" component={Pending} />
       <Route path="/event/:id" component={Pending} />
       <Route path="*404" component={() => <Navigate href="/" />} />
