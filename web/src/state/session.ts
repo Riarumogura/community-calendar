@@ -31,6 +31,8 @@ export const [session, setSession] = createSignal<Session | null>(null);
 export const [config, setConfig] = createSignal<CommunityConfig | null>(null);
 export const [configResult, setConfigResult] = createSignal<ConfigResult | null>(null);
 export const [fromCache, setFromCache] = createSignal(false);
+/** ［別のアカウントでログイン］の後、次のログインで Google にアカウントを選ばせる */
+export const [forceAccountSelect, setForceAccountSelect] = createSignal(false);
 
 export const auth = createAuth({
   clientId: env.googleClientId,

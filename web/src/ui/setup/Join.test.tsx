@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import type { CommunityConfig } from '@community-calendar/shared';
 import type { Session } from '../../google/auth';
+import { AuthExpiredError } from '../../google/calendar';
 import { ensureSharing } from '../../google/sharing';
 import Join from './Join';
 
@@ -35,13 +36,17 @@ const config: CommunityConfig = {
   ],
 };
 
-function setup() {
+type Owned = { id: string; summary: string; primary: boolean }[];
+
+function setup(
+  listOwnedCalendars: () => Promise<Owned> = async () => [
+    { id: 'work-id', summary: '仕事', primary: false },
+    { id: 'me@example.com', summary: 'me@example.com', primary: true },
+    { id: 'hobby-id', summary: '趣味', primary: false },
+  ],
+) {
   const api = {
-    listOwnedCalendars: vi.fn(async () => [
-      { id: 'work-id', summary: '仕事', primary: false },
-      { id: 'me@example.com', summary: 'me@example.com', primary: true },
-      { id: 'hobby-id', summary: '趣味', primary: false },
-    ]),
+    listOwnedCalendars: vi.fn(listOwnedCalendars),
     listAcl: vi.fn(async () => []),
     insertAcl: vi.fn(async () => {}),
   };
@@ -57,10 +62,19 @@ function setup() {
   };
   const onShared = vi.fn();
   const onFinish = vi.fn();
+  const onAuthExpired = vi.fn();
   render(() => (
-    <Join session={session} config={config} api={api} relay={relay} onShared={onShared} onFinish={onFinish} />
+    <Join
+      session={session}
+      config={config}
+      api={api}
+      relay={relay}
+      onShared={onShared}
+      onFinish={onFinish}
+      onAuthExpired={onAuthExpired}
+    />
   ));
-  return { api, relay, onShared, onFinish, updated };
+  return { api, relay, onShared, onFinish, onAuthExpired, updated };
 }
 
 beforeEach(() => {
@@ -100,7 +114,7 @@ test('Join:［共有する］で ensureSharing → patchMe({ calendarIds, name, 
     'b@example.com',
     'c@example.com',
     'd@example.com',
-  ]);
+  ], 'me@example.com');
   expect(relay.patchMe).toHaveBeenCalledWith({
     calendarIds: ['work-id', 'me@example.com'],
     name: '自分',
@@ -131,4 +145,30 @@ test('Join: カレンダーを1つも選ばないと共有できない', async (
   fireEvent.click(button);
   expect(ensureSharing).not.toHaveBeenCalled();
   expect(relay.patchMe).not.toHaveBeenCalled();
+});
+
+test('Join: コミュニティ共有カレンダー（作成者が所有）は一覧に出さない', async () => {
+  setup(async () => [
+    { id: 'me@example.com', summary: 'me@example.com', primary: true },
+    { id: 'group-1', summary: 'テスト会', primary: false },
+  ]);
+  await screen.findByLabelText(/（メイン）/);
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect(screen.queryByLabelText('テスト会')).toBeNull();
+});
+
+test('Join: カレンダー一覧の読み込みに失敗しても落ちずに案内を出す', async () => {
+  const { onAuthExpired } = setup(async () => {
+    throw new Error('Calendar API 500');
+  });
+  expect(await screen.findByText('カレンダーの一覧を読み込めませんでした。ページを開き直してください')).toBeTruthy();
+  expect((screen.getByRole('button', { name: '共有する' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(onAuthExpired).not.toHaveBeenCalled();
+});
+
+test('Join: カレンダー一覧の読み込みでトークン切れなら再ログインへ', async () => {
+  const { onAuthExpired } = setup(async () => {
+    throw new AuthExpiredError('Calendar API 401');
+  });
+  await vi.waitFor(() => expect(onAuthExpired).toHaveBeenCalledTimes(1));
 });

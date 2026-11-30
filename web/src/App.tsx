@@ -13,11 +13,13 @@ import {
   config,
   configResult,
   decideRoute,
+  forceAccountSelect,
   fromCache,
   relay,
   session,
   setConfig,
   setConfigResult,
+  setForceAccountSelect,
   setFromCache,
   setSession,
 } from './state/session';
@@ -68,7 +70,18 @@ function Main() {
     }
   }
 
+  // ポップアップのため SignIn の押下ハンドラから同期的に呼ばれる
+  function signIn(): Promise<Session> {
+    return forceAccountSelect() ? auth.signIn({ selectAccount: true }) : auth.signIn();
+  }
+
+  function switchAccount() {
+    clearSession();
+    setForceAccountSelect(true);
+  }
+
   function onSignedIn(s: Session) {
+    setForceAccountSelect(false); // 選び直しは1回だけ（ポップアップを閉じた場合は次も選ばせる）
     setNotice(undefined);
     setSession(s);
     void loadConfig();
@@ -90,7 +103,7 @@ function Main() {
     const email = s.email.toLowerCase();
     const mine = c.members.find((m) => m.email.toLowerCase() === email);
     const others = c.members.filter((m) => m.email.toLowerCase() !== email).map((m) => m.email);
-    ensureSharing(calendarApi, mine?.calendarIds ?? [], others).catch((e: unknown) => {
+    ensureSharing(calendarApi, mine?.calendarIds ?? [], others, s.email).catch((e: unknown) => {
       console.warn('ensureSharing failed', e);
     });
   });
@@ -117,7 +130,7 @@ function Main() {
           </main>
         </Match>
         <Match when={route() === 'signin'}>
-          <SignIn signIn={() => auth.signIn()} onSignedIn={onSignedIn} notice={notice()} />
+          <SignIn signIn={signIn} onSignedIn={onSignedIn} notice={notice()} />
         </Match>
         <Match when={route() === 'create'}>
           <CreateCommunity
@@ -134,7 +147,7 @@ function Main() {
             <p>このコミュニティのメンバーとして登録されていません</p>
             <p>ログイン中: {session()?.email}</p>
             <div class="actions">
-              <button type="button" onClick={() => clearSession()}>
+              <button type="button" onClick={switchAccount}>
                 別のアカウントでログイン
               </button>
             </div>

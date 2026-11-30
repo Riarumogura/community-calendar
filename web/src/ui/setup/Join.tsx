@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createSignal, For, Match, onMount, Show, Switch } from 'solid-js';
 import type { CommunityConfig } from '@community-calendar/shared';
 import type { Session } from '../../google/auth';
 import { AuthExpiredError, ForbiddenError, type createCalendarApi } from '../../google/calendar';
@@ -6,6 +6,7 @@ import { ensureSharing } from '../../google/sharing';
 import type { RelayClient } from '../../relay/client';
 
 type CalendarApi = ReturnType<typeof createCalendarApi>;
+type OwnedCalendar = Awaited<ReturnType<CalendarApi['listOwnedCalendars']>>[number];
 
 export const INVITE_GUIDE =
   '全体の予定の招待を自分の Google カレンダーに自動で入れるには、どちらかをしてください。①最初に届いた招待メールで、この送信者からの招待を自動で追加するボタンを押す（次からは自動で入ります）②Google カレンダーの「設定」→「予定の設定」→「招待を自分のカレンダーに追加」を「全員から」にする';
@@ -20,10 +21,18 @@ export default function Join(props: {
   onAuthExpired?: () => void;
 }) {
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
-  const [calendars] = createResource(async () => {
-    const list = await props.api.listOwnedCalendars();
-    setSelected(new Set(list.filter((c) => c.primary).map((c) => c.id)));
-    return list;
+  const [calendars, setCalendars] = createSignal<OwnedCalendar[] | null>(null);
+  const [loadFailed, setLoadFailed] = createSignal(false);
+  onMount(async () => {
+    try {
+      // コミュニティ共有カレンダーは作成者が所有するが、個人の予定ではないので選ばせない
+      const list = (await props.api.listOwnedCalendars()).filter((c) => c.id !== props.config.communityCalendarId);
+      setSelected(new Set(list.filter((c) => c.primary).map((c) => c.id)));
+      setCalendars(list);
+    } catch (e) {
+      if (e instanceof AuthExpiredError && props.onAuthExpired) props.onAuthExpired();
+      else setLoadFailed(true);
+    }
   });
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -47,7 +56,7 @@ export default function Join(props: {
     setBusy(true);
     setError(null);
     try {
-      await ensureSharing(props.api, ids, others());
+      await ensureSharing(props.api, ids, others(), props.session.email);
       const patch: { calendarIds: string[]; name: string; pictureUrl?: string } = {
         calendarIds: ids,
         name: props.session.name,
@@ -87,10 +96,10 @@ export default function Join(props: {
         <h1>{props.config.name}</h1>
         <h2>空きの判定に使うカレンダーを選ぶ</h2>
         <Switch>
-          <Match when={calendars.error}>
+          <Match when={loadFailed()}>
             <p class="error" role="alert">カレンダーの一覧を読み込めませんでした。ページを開き直してください</p>
           </Match>
-          <Match when={calendars.loading}>
+          <Match when={calendars() === null}>
             <p>読み込み中…</p>
           </Match>
           <Match when={calendars()}>

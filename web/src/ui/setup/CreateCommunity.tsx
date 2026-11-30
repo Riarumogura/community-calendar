@@ -64,7 +64,7 @@ export default function CreateCommunity(props: {
         setCalendarId(id);
       }
       setProgress('メンバーに共有しています…');
-      await shareCommunityCalendar(props.api, id, others);
+      await shareCommunityCalendar(props.api, id, others, me());
       setProgress('設定を保存しています…');
       const emails = [me(), ...others];
       const config: CommunityConfig = {

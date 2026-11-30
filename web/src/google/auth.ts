@@ -39,7 +39,8 @@ export function createAuth(deps: {
 }) {
   let session: Session | null = null;
 
-  function signIn(): Promise<Session> {
+  /** selectAccount: 別のアカウントに切り替えるため、Google にアカウントを選ばせる */
+  function signIn(opts: { selectAccount?: boolean } = {}): Promise<Session> {
     return new Promise<TokenResponse>((resolve, reject) => {
       const client = deps.gis.initTokenClient({
         client_id: deps.clientId,
@@ -50,7 +51,8 @@ export function createAuth(deps: {
         },
         error_callback: (err) => reject(new Error(err.type ?? err.message ?? 'sign_in_failed')),
       });
-      client.requestAccessToken();
+      if (opts.selectAccount) client.requestAccessToken({ prompt: 'select_account' });
+      else client.requestAccessToken();
     }).then(async (resp) => {
       const granted = new Set((resp.scope ?? '').split(/\s+/).filter(Boolean));
       // openid/email/profile は Google が userinfo.* に展開して返すことがあるため照合しない

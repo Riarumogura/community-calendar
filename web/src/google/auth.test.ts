@@ -11,11 +11,13 @@ const SCOPES = ['openid', 'email', 'profile', ...CAL].join(' ');
 
 function setup(resp: Record<string, unknown> | 'error', opts: { now?: () => number } = {}) {
   let cfg: Parameters<GisLike['initTokenClient']>[0] | undefined;
+  const requests: unknown[][] = [];
   const gis: GisLike = {
     initTokenClient(c) {
       cfg = c;
       return {
-        requestAccessToken() {
+        requestAccessToken(...args: unknown[]) {
+          requests.push(args);
           if (resp === 'error') c.error_callback?.({ type: 'popup_closed' });
           else c.callback(resp as never);
         },
@@ -37,11 +39,18 @@ function setup(resp: Record<string, unknown> | 'error', opts: { now?: () => numb
     fetch: f as unknown as typeof fetch,
     now: opts.now ?? (() => 1_000_000),
   });
-  return { auth, calls, getCfg: () => cfg };
+  return { auth, calls, getCfg: () => cfg, requests };
 }
 const ok = { access_token: 'tok', expires_in: 3600, scope: SCOPES };
 
 describe('auth', () => {
+  test('auth.signIn: selectAccount を付けたときだけ prompt: select_account でアカウントを選ばせる', async () => {
+    const { auth, requests } = setup(ok);
+    await auth.signIn();
+    await auth.signIn({ selectAccount: true });
+    expect(requests).toEqual([[], [{ prompt: 'select_account' }]]);
+  });
+
   test('auth.signIn: GIS のコールバックでトークンを受け取り userinfo の email/name/picture を Session にする', async () => {
     const { auth, calls, getCfg } = setup(ok);
     const s = await auth.signIn();

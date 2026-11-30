@@ -3,7 +3,7 @@ import type { CommunityConfig } from '@community-calendar/shared';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
 import { RelayUnreachableError } from './relay/client';
-import { auth, calendarApi, clearSession, decideRoute, relay } from './state/session';
+import { auth, calendarApi, clearSession, decideRoute, relay, setForceAccountSelect } from './state/session';
 import App from './App';
 
 const me: Session = {
@@ -41,6 +41,7 @@ test('decideRoute: 未ログイン → signin／none → create（作成者だ�
 describe('App', () => {
   beforeEach(() => {
     clearSession();
+    setForceAccountSelect(false);
     localStorage.clear();
     vi.spyOn(auth, 'signIn').mockResolvedValue(me);
     vi.spyOn(auth, 'signOut').mockImplementation(() => {});
@@ -139,6 +140,22 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: '別のアカウントでログイン' }));
     expect(await screen.findByRole('button', { name: 'Googleで続ける' })).toBeTruthy();
     expect(auth.signOut).toHaveBeenCalled();
+    expect(auth.signIn).toHaveBeenNthCalledWith(1);
+
+    // ［別のアカウントでログイン］の後の1回だけ、アカウントを選ばせる
+    fireEvent.click(screen.getByRole('button', { name: 'Googleで続ける' }));
+    expect(await screen.findByText('このコミュニティのメンバーとして登録されていません')).toBeTruthy();
+    expect(auth.signIn).toHaveBeenNthCalledWith(2, { selectAccount: true });
+  });
+
+  test('［別のアカウント］を押していなければアカウント選択を強制しない（トークン切れからの再ログイン）', async () => {
+    await signInWith(async () => {
+      throw new AuthExpiredError('GET /config failed: 401');
+    });
+    await screen.findByText('ログインの有効期限が切れました。もう一度ログインしてください');
+    fireEvent.click(screen.getByRole('button', { name: 'Googleで続ける' }));
+    await waitFor(() => expect(auth.signIn).toHaveBeenCalledTimes(2));
+    expect(auth.signIn).toHaveBeenNthCalledWith(2);
   });
 
   test('ログイン後、自分のカレンダーが未設定なら参加画面', async () => {
