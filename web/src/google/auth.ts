@@ -53,7 +53,10 @@ export function createAuth(deps: {
       client.requestAccessToken();
     }).then(async (resp) => {
       const granted = new Set((resp.scope ?? '').split(/\s+/).filter(Boolean));
-      const requested = deps.scopes.split(/\s+/).filter(Boolean);
+      // openid/email/profile は Google が userinfo.* に展開して返すことがあるため照合しない
+      const requested = deps.scopes
+        .split(/\s+/)
+        .filter((s) => s.startsWith('https://www.googleapis.com/auth/calendar'));
       if (!resp.access_token || requested.some((s) => !granted.has(s))) {
         throw new Error('scopes_not_granted');
       }

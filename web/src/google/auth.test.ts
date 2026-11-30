@@ -1,7 +1,13 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createAuth, type GisLike } from './auth';
 
-const SCOPES = 'openid email profile https://www.googleapis.com/auth/calendar.events';
+const CAL = [
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar.acls',
+  'https://www.googleapis.com/auth/calendar.app.created',
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+];
+const SCOPES = ['openid', 'email', 'profile', ...CAL].join(' ');
 
 function setup(resp: Record<string, unknown> | 'error', opts: { now?: () => number } = {}) {
   let cfg: Parameters<GisLike['initTokenClient']>[0] | undefined;
@@ -70,6 +76,22 @@ describe('auth', () => {
     expect(auth.current()).not.toBeNull();
     t = 40_000;
     expect(auth.current()).toBeNull();
+  });
+
+  test('signIn: scope が userinfo.* に展開されて返っても（email/profile の短縮名なし）Session になる', async () => {
+    const scope = [
+      'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/userinfo.profile',
+      'openid',
+      ...CAL,
+    ].join(' ');
+    const s = await setup({ ...ok, scope }).auth.signIn();
+    expect(s.email).toBe('me@example.com');
+  });
+
+  test('signIn: カレンダーのスコープが1つ欠けたら scopes_not_granted', async () => {
+    const scope = ['openid', 'email', 'profile', ...CAL.slice(1)].join(' ');
+    await expect(setup({ ...ok, scope }).auth.signIn()).rejects.toThrow('scopes_not_granted');
   });
 
   test('signOut でセッションを消す', async () => {
