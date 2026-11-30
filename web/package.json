@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@date-fns/tz": "^1.5.0",
     "@solidjs/router": "^0.15.4",
     "solid-js": "~1.9.20"
   },
