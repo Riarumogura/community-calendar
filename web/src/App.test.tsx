@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { TZDate } from '@date-fns/tz';
 import type { CommunityConfig } from '@community-calendar/shared';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
@@ -43,6 +44,9 @@ describe('App', () => {
     clearSession();
     setForceAccountSelect(false);
     localStorage.clear();
+    window.location.hash = '';
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); // ルーターが画面遷移で呼ぶ（jsdom には無い）
+    vi.spyOn(calendarApi, 'listEvents').mockResolvedValue([]);
     vi.spyOn(auth, 'signIn').mockResolvedValue(me);
     vi.spyOn(auth, 'signOut').mockImplementation(() => {});
     vi.spyOn(calendarApi, 'listAcl').mockResolvedValue([]);
@@ -163,10 +167,16 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: '共有する' })).toBeTruthy();
   });
 
-  test('home に着いたら裏で ensureSharing（自分のカレンダーの ACL を確認）', async () => {
+  test('home に着いたら月表示（今の JST の月）を出し、裏で ensureSharing（自分のカレンダーの ACL を確認）', async () => {
     await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
-    expect(await screen.findByText('月表示は準備中です')).toBeTruthy();
-    expect(screen.getByText('テスト会')).toBeTruthy();
+    const now = new TZDate(Date.now(), 'Asia/Tokyo');
+    const m = now.getMonth() + 1;
+    expect(await screen.findByRole('heading', { name: `${now.getFullYear()}年${m}月` })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: `${m}月の全体の予定（0件）` })).toBeTruthy();
+    expect(screen.getByRole('list', { name: '色の凡例' }).textContent).toBe('meb全体の予定');
+    expect(calendarApi.listEvents).toHaveBeenCalledWith('group-1', expect.any(Date), expect.any(Date));
+    expect(calendarApi.listEvents).toHaveBeenCalledWith('me@example.com', expect.any(Date), expect.any(Date));
+    expect(calendarApi.listEvents).toHaveBeenCalledWith('b@example.com', expect.any(Date), expect.any(Date));
     await waitFor(() => expect(calendarApi.insertAcl).toHaveBeenCalledWith('me@example.com', 'b@example.com', 'reader'));
     expect(calendarApi.listAcl).toHaveBeenCalledWith('me@example.com');
   });
@@ -204,7 +214,24 @@ describe('App', () => {
       throw new RelayUnreachableError('relay unreachable');
     });
     expect(await screen.findByText('中継サーバーにつながらないため、保存してある設定で表示しています')).toBeTruthy();
-    expect(screen.getByText('月表示は準備中です')).toBeTruthy();
+    expect(await screen.findByText(/月の全体の予定（0件）/)).toBeTruthy();
+  });
+
+  test('月表示の読み込みでトークン切れならログイン画面に戻して再ログインを促す', async () => {
+    vi.mocked(calendarApi.listEvents).mockRejectedValue(new AuthExpiredError('Calendar API 401'));
+    await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
+    expect(await screen.findByText('ログインの有効期限が切れました。もう一度ログインしてください')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Googleで続ける' })).toBeTruthy();
+  });
+
+  test('日付を押すと日の詳細へ（Task 11 までは「準備中」、［戻る］で月表示）', async () => {
+    await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
+    const now = new TZDate(Date.now(), 'Asia/Tokyo');
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${now.getMonth() + 1}月15日`) }));
+    expect(await screen.findByText('準備中')).toBeTruthy();
+    expect(window.location.hash).toMatch(/^#\/day\/\d{4}-\d{2}-15$/);
+    fireEvent.click(screen.getByRole('button', { name: '戻る' }));
+    expect(await screen.findByRole('heading', { name: /月の全体の予定/ })).toBeTruthy();
   });
 
   test('ログインでスコープが足りなければ案内を出す', async () => {

@@ -1,6 +1,5 @@
-import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js';
-import { HashRouter, Route } from '@solidjs/router';
-import type { CommunityConfig } from '@community-calendar/shared';
+import { createContext, createEffect, createSignal, Match, on, Show, Switch, useContext } from 'solid-js';
+import { HashRouter, Navigate, Route, useNavigate, type RouteSectionProps } from '@solidjs/router';
 import { env } from './env';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
@@ -23,29 +22,38 @@ import {
   setFromCache,
   setSession,
 } from './state/session';
-import Avatar from './ui/common/Avatar';
+import { resetMonth } from './state/monthData';
+import MonthPage from './ui/month/MonthPage';
 import CreateCommunity from './ui/setup/CreateCommunity';
 import Join from './ui/setup/Join';
 import SignIn from './ui/setup/SignIn';
 
 const EXPIRED_MESSAGE = 'ログインの有効期限が切れました。もう一度ログインしてください';
 
-/** 月表示は Task 10 で作る。それまでの仮の画面 */
-function Home(props: { config: CommunityConfig }) {
+/** 画面からトークン切れを知らせて、ログイン画面に戻す */
+const ExpireContext = createContext<() => void>(() => {});
+
+function Home() {
+  return <MonthPage onAuthExpired={useContext(ExpireContext)} />;
+}
+
+/** 日の詳細・予定の作成・編集は Task 11/12 で作る。それまでの仮の画面 */
+function Pending() {
+  const navigate = useNavigate();
   return (
     <main class="screen">
-      <h1>{props.config.name}</h1>
+      <p>準備中</p>
       <div class="actions">
-        <For each={props.config.members}>
-          {(m) => <Avatar name={m.name} color={m.color} pictureUrl={m.pictureUrl} />}
-        </For>
+        <button type="button" onClick={() => navigate('/')}>
+          戻る
+        </button>
       </div>
-      <p>月表示は準備中です</p>
     </main>
   );
 }
 
-function Main() {
+/** ログイン・作成・参加・メンバー外・エラーの振り分け。home のときだけ各ルートの画面を出す */
+function Gate(props: RouteSectionProps) {
   const [phase, setPhase] = createSignal<'idle' | 'loading' | 'error'>('idle');
   const [notice, setNotice] = createSignal<string | undefined>();
   const route = () => decideRoute(session(), configResult());
@@ -92,6 +100,13 @@ function Main() {
     const c = config();
     if (c) setConfigResult({ status: 'ok', config: c });
   }
+
+  // ログアウト・アカウント切り替えで前の人の月の予定を残さない
+  createEffect(
+    on(session, (s) => {
+      if (!s) resetMonth();
+    }),
+  );
 
   // home に着いたら（ログインごとに1回）自分のカレンダーの共有漏れを裏で直す
   let sharedFor: Session | null = null;
@@ -165,7 +180,7 @@ function Main() {
           />
         </Match>
         <Match when={route() === 'home'}>
-          <Home config={config()!} />
+          <ExpireContext.Provider value={expire}>{props.children}</ExpireContext.Provider>
         </Match>
       </Switch>
     </>
@@ -174,8 +189,12 @@ function Main() {
 
 export default function App() {
   return (
-    <HashRouter>
-      <Route path="/" component={Main} />
+    <HashRouter root={Gate}>
+      <Route path="/" component={Home} />
+      <Route path="/day/:date" component={Pending} />
+      <Route path="/event/new" component={Pending} />
+      <Route path="/event/:id" component={Pending} />
+      <Route path="*404" component={() => <Navigate href="/" />} />
     </HashRouter>
   );
 }

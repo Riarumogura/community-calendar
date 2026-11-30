@@ -1,0 +1,320 @@
+/* 月表示（メンバー別）と月の全体の予定一覧。試作 member-view-v4c.html / month-list-v5.html */
+
+.month {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px 6px 24px;
+}
+
+.month__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 4px;
+}
+
+.month__head h1 {
+  font-size: 1.15rem;
+  margin: 0 4px;
+  white-space: nowrap;
+}
+
+button.month__nav {
+  min-width: 44px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+  color: #4f7cff;
+  background: #ffffff;
+  border: none;
+}
+
+.month__status {
+  font-size: 12px;
+  color: #666666;
+  margin: 0 0 0 auto;
+}
+
+/* 凡例 */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 6px;
+  font-size: 11px;
+  color: #555555;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.legend__sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* 7列のカレンダー */
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid #dddddd;
+  border-left: 1px solid #dddddd;
+}
+
+.month-grid--stale {
+  opacity: 0.5;
+}
+
+.month-grid__dow {
+  font-size: 11px;
+  text-align: center;
+  padding: 2px 0;
+  border-right: 1px solid #dddddd;
+  border-bottom: 1px solid #dddddd;
+  color: #777777;
+}
+
+.month-grid__dow.sun,
+.day-cell__num.sun {
+  color: #e05252;
+}
+
+.month-grid__dow.sat,
+.day-cell__num.sat {
+  color: #4a7fe0;
+}
+
+button.day-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  margin: 0;
+  padding: 2px 2px 3px;
+  border: none;
+  border-right: 1px solid #dddddd;
+  border-bottom: 1px solid #dddddd;
+  border-radius: 0;
+  background: #ffffff;
+  font-size: 11px;
+  text-align: left;
+  overflow: hidden;
+}
+
+.day-cell--out {
+  opacity: 0.35;
+}
+
+.day-cell--hl {
+  outline: 2px solid #e5484d;
+  outline-offset: -2px;
+}
+
+.day-cell__num {
+  font-weight: 600;
+  line-height: 1.3;
+  align-self: flex-start;
+}
+
+.day-cell--today .day-cell__num {
+  background: #2457d6;
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 0 4px;
+}
+
+/* 1人分の長方形 */
+.member-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.member-bar__ini {
+  flex: none;
+  width: 8px;
+  font-size: 8px;
+  line-height: 1;
+  color: #666666;
+  text-align: center;
+  overflow: hidden;
+}
+
+.member-bar__rect {
+  flex: 1;
+  min-width: 0;
+  height: 9px;
+  display: flex;
+  border: 1px solid #9a9a9a;
+  border-radius: 1px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.member-bar__seg {
+  flex: 1;
+}
+
+.member-bar__seg + .member-bar__seg {
+  border-left: 1px solid #9a9a9a;
+}
+
+/* 読み込めなかった人: 斜線 */
+.member-bar__rect--error {
+  border-style: dashed;
+  background: repeating-linear-gradient(-45deg, #ffffff 0 2px, #9a9a9a 2px 3px);
+}
+
+/* 全体の予定一覧 */
+.gev {
+  margin-top: 14px;
+  padding: 0 4px;
+}
+
+.gev-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.gev-head h2 {
+  font-size: 15px;
+  margin: 0;
+}
+
+button.gev-create {
+  flex: none;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #4f7cff;
+  border: none;
+  border-radius: 22px;
+}
+
+.gev-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+button.gev-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 2px;
+  border: none;
+  border-bottom: 1px solid #eeeeee;
+  border-radius: 0;
+  background: #ffffff;
+  text-align: left;
+  font-size: 14px;
+}
+
+.gev-row--ended {
+  opacity: 0.45;
+}
+
+.gev-date {
+  flex: none;
+  width: 4.6em;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gev-bar {
+  flex: none;
+  width: 4px;
+  align-self: stretch;
+  background: #e5484d;
+  border-radius: 2px;
+}
+
+.gev-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.gev-title {
+  display: block;
+  font-weight: 700;
+}
+
+.gev-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #555555;
+}
+
+.gev-tag {
+  font-size: 11px;
+  border-radius: 3px;
+  padding: 0 4px;
+  background: #f1f1f1;
+  color: #777777;
+}
+
+.gev-tag--me {
+  background: #eef3ff;
+  color: #2457d6;
+}
+
+.gev-who {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 92px;
+}
+
+.gev-att {
+  position: relative;
+  display: inline-flex;
+}
+
+.gev-att__icon {
+  display: inline-flex;
+}
+
+.gev-att__x {
+  position: absolute;
+  right: -3px;
+  bottom: -5px;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  color: #d93025;
+}
+
+.gev-empty {
+  text-align: center;
+  color: #888888;
+  font-size: 13px;
+  padding: 18px 0;
+}
+
+.gev-empty p {
+  margin: 0 0 8px;
+}
