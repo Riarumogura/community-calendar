@@ -1,3 +1,3 @@
-# /etc/cron.d/community-calendar-keepalive 用（ユーザー列あり）
-# healthz を叩くだけの軽い疎通確認。Oracle のアイドル回収対策の本体は memory-ballast.service。
+# 任意。/etc/cron.d/community-calendar-keepalive 用（ユーザー列あり）。
+# 中継の healthz を30分ごとに叩くだけの疎通確認。既存サービス用の crontab とは別ファイルで、互いに影響しない。
 */30 * * * * ccrelay curl -fsS -o /dev/null http://127.0.0.1:8787/healthz

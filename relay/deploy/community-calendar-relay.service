@@ -9,7 +9,8 @@ User=ccrelay
 Group=ccrelay
 WorkingDirectory=/opt/community-calendar/relay
 EnvironmentFile=/etc/community-calendar/relay.env
-ExecStart=/usr/bin/node /opt/community-calendar/relay/dist/server.js
+ExecStart=/opt/node22/bin/node /opt/community-calendar/relay/dist/server.js
+MemoryMax=200M
 Restart=always
 RestartSec=3
 
