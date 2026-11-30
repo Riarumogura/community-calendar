@@ -10,6 +10,7 @@ Group=ccrelay
 ExecStart=/usr/bin/python3 -c "import time; b = bytearray(1536 * 1024 * 1024); b[::4096] = b'\\x01' * len(b[::4096]); time.sleep(10**9)"
 Nice=19
 MemoryMax=1700M
+MemorySwapMax=0
 Restart=always
 RestartSec=10
 NoNewPrivileges=true

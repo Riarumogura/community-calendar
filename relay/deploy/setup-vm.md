@@ -38,7 +38,7 @@ VCN のセキュリティリスト（またはネットワーク・セキュリ�
 ssh -i ~/.ssh/<KEY> ubuntu@<RESERVED_IP>
 sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
 sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-sudo apt-get update && sudo apt-get install -y iptables-persistent netfilter-persistent
+sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent netfilter-persistent
 sudo netfilter-persistent save
 sudo iptables -L INPUT -n --line-numbers   # 80/443 が REJECT より前にあること
 ```
@@ -78,9 +78,16 @@ pnpm -C relay build
 rm -rf /tmp/relay-deploy
 pnpm --filter @community-calendar/relay deploy --prod /tmp/relay-deploy
 ```
-依存は純 JS（ネイティブモジュールなし）なので、Mac で作った `node_modules` をそのまま Linux arm64 で使える。`src/` `test/` は不要なので送らない。
+配置前に、dist と依存が揃っているか確認する（ここで失敗したら送らない）。
 ```bash
-rsync -a --delete --exclude src --exclude test --exclude tsconfig.json \
+ls /tmp/relay-deploy/dist/server.js /tmp/relay-deploy/node_modules/google-auth-library
+(cd /tmp/relay-deploy && node -e "import('google-auth-library').then(()=>console.log('ok'))")
+(cd /tmp/relay-deploy && node dist/server.js)   # "Missing required environment variables: ..." だけが出れば正常
+```
+依存は純 JS（ネイティブモジュールなし）なので、Mac で作った `node_modules` をそのまま Linux arm64 で使える。`src/` `test/` はルート直下のものだけ送らない（除外は `/src` のように先頭を `/` で固定する。固定しないと `node_modules` 内の依存コード、例えば google-auth-library の `build/src/` まで消えて起動に失敗する）。
+**注意: `rsync --delete` は宛先の余計なファイルを削除する破壊的な操作。** 消えるのは `/tmp/relay-stage/` と `/opt/community-calendar/relay/` の中身だけで、`/var/lib/community-calendar`（データ）や `/etc/community-calendar`（設定）には一切触れない。宛先パスを打ち間違えないこと。
+```bash
+rsync -a --delete --exclude /src --exclude /test --exclude /tsconfig.json \
   -e "ssh -i ~/.ssh/<KEY>" /tmp/relay-deploy/ ubuntu@<RESERVED_IP>:/tmp/relay-stage/
 ssh -i ~/.ssh/<KEY> ubuntu@<RESERVED_IP> \
   'sudo rsync -a --delete /tmp/relay-stage/ /opt/community-calendar/relay/ && sudo chown -R root:root /opt/community-calendar/relay'
@@ -97,7 +104,7 @@ rm /tmp/relay.env
 sudo nano /etc/community-calendar/relay.env
 ```
 埋める値: `GOOGLE_CLIENT_ID` `OWNER_EMAIL`（`<OWNER_GMAIL>`）。`DISCORD_WEBHOOK_URL` は**オーナーがここでだけ書く**（他へ貼らない）。`ALLOWED_ORIGIN` / `APP_URL` / `DATA_DIR` は雛形の値のままでよい。
-権限は `root:ccrelay` の 640（サービスが読める。他ユーザーは読めない）。
+権限は `root:ccrelay` の 640（他ユーザーは読めない）。systemd は `EnvironmentFile` を root として読むので、サービスユーザー `ccrelay` に読み取り権がなくても動く。
 
 ## 7. systemd と Caddy の起動
 
