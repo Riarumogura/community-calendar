@@ -51,7 +51,7 @@ afterEach(() => {
 describe('MonthPage', () => {
   test('MonthPage: ［予定を読み直す］を押すと各メンバーのカレンダーを読み直す', async () => {
     const { list } = setup();
-    await waitFor(() => expect(reloadButton().disabled).toBe(false));
+    await waitFor(() => expect(reloadButton().getAttribute('aria-disabled')).toBe('false'));
     const before = list.mock.calls.length;
     expect(before).toBeGreaterThan(0);
     fireEvent.click(reloadButton());
@@ -60,10 +60,11 @@ describe('MonthPage', () => {
     expect(again).toEqual(expect.arrayContaining(['group-1', 'me@example.com', 'b@example.com']));
   });
 
-  test('MonthPage: 読み込み中は［予定を読み直す］が押せない', async () => {
+  test('MonthPage: 読み込み中は［予定を読み直す］が押せない（フォーカスが外れないよう disabled ではなく aria-disabled）', async () => {
     const { list } = setup(() => new Promise(() => {}));
     await waitFor(() => expect(list).toHaveBeenCalled());
-    expect(reloadButton().disabled).toBe(true);
+    expect(reloadButton().getAttribute('aria-disabled')).toBe('true');
+    expect(reloadButton().disabled).toBe(false);
     const n = list.mock.calls.length;
     fireEvent.click(reloadButton());
     expect(list.mock.calls.length).toBe(n);

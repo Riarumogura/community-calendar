@@ -3,7 +3,8 @@ import { RelayUnreachableError, type ConfigResult, type RelayClient } from './cl
 
 const KEY = 'cc.config.v1';
 
-function readCache(storage: Storage): CommunityConfig | null {
+function readCache(storage: Storage | undefined): CommunityConfig | null {
+  if (!storage) return null;
   try {
     const raw = storage.getItem(KEY);
     return raw ? (JSON.parse(raw) as CommunityConfig) : null;
@@ -12,16 +13,16 @@ function readCache(storage: Storage): CommunityConfig | null {
   }
 }
 
-/** 中継から設定を取り、控えを更新する。中継に届かないときだけ控えを返す。 */
+/** 中継から設定を取り、控えを更新する。中継に届かないときだけ控えを返す。storage が使えない端末では控えなし */
 export async function loadConfigWithCache(
   client: Pick<RelayClient, 'getConfig'>,
-  storage: Storage,
+  storage: Storage | undefined,
 ): Promise<{ result: ConfigResult; fromCache: boolean }> {
   try {
     const result = await client.getConfig();
     try {
-      if (result.status === 'ok') storage.setItem(KEY, JSON.stringify(result.config));
-      else storage.removeItem(KEY);
+      if (result.status === 'ok') storage?.setItem(KEY, JSON.stringify(result.config));
+      else storage?.removeItem(KEY);
     } catch { /* 控えの書き込み失敗は無視 */ }
     return { result, fromCache: false };
   } catch (e) {

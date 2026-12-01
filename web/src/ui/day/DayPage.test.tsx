@@ -170,7 +170,7 @@ describe('DayPage', () => {
     setup();
     expect(await screen.findByText('ランチ')).toBeTruthy();
     const button = () => screen.getByRole('button', { name: '予定を読み直す' }) as HTMLButtonElement;
-    await waitFor(() => expect(button().disabled).toBe(false));
+    await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('false'));
     const list = vi.mocked(calendarApi.listEvents);
     const before = list.mock.calls.length;
     fireEvent.click(button());

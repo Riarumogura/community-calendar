@@ -9,7 +9,7 @@ type CalendarApi = ReturnType<typeof createCalendarApi>;
 type OwnedCalendar = Awaited<ReturnType<CalendarApi['listOwnedCalendars']>>[number];
 
 export const INVITE_GUIDE =
-  '全体の予定の招待を自分の Google カレンダーに自動で入れるには、どちらかをしてください。①最初に届いた招待メールで、この送信者からの招待を自動で追加するボタンを押す（次からは自動で入ります）②Google カレンダーの「設定」→「予定の設定」→「招待を自分のカレンダーに追加」を「全員から」にする';
+  '全体の予定の招待を自分の Google カレンダーに自動で入れるには、どちらかをしてください。①招待メールが届いたら、この送信者からの招待を自動で追加するボタンを押す（招待メールは、予定を作る人が「参加者に Google からメールでも知らせる」を選んだときだけ届きます。一度押せば次からは自動で入ります）②Google カレンダーの「設定」→「予定の設定」→「招待を自分のカレンダーに追加」を「全員から」にする';
 
 export default function Join(props: {
   session: Session;

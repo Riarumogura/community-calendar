@@ -15,6 +15,7 @@ import {
   forceAccountSelect,
   fromCache,
   relay,
+  safeStorage,
   session,
   setConfig,
   setConfigResult,
@@ -59,7 +60,7 @@ function Gate(props: RouteSectionProps) {
   async function loadConfig() {
     setPhase('loading');
     try {
-      const { result, fromCache: cached } = await loadConfigWithCache(relay, localStorage);
+      const { result, fromCache: cached } = await loadConfigWithCache(relay, safeStorage());
       setConfig(result.status === 'ok' ? result.config : null);
       setFromCache(cached);
       setConfigResult(result);

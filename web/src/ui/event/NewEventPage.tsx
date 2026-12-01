@@ -56,7 +56,8 @@ export default function NewEventPage() {
         onSubmit={submit}
         disabled={runner.busy()}
       >
-        <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} disabled={runner.busy()} />
+        {/* ［もう一度ログイン］のやり直しは最初に選んだ値で送るので、その間は変えられないようにする */}
+        <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} disabled={runner.busy() || runner.needsLogin()} />
         <ActionNotice runner={runner} />
       </EventForm>
     </main>

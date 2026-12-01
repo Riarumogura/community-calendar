@@ -34,15 +34,15 @@ export const [fromCache, setFromCache] = createSignal(false);
 /** ［別のアカウントでログイン］の後、次のログインで Google にアカウントを選ばせる */
 export const [forceAccountSelect, setForceAccountSelect] = createSignal(false);
 
-/** localStorage は参照しただけで例外を投げる端末がある（Cookie を無効にした Safari など） */
-function storageOrUndefined(): Storage | undefined {
+/** localStorage は参照しただけで例外を投げる端末がある（Cookie を無効にした Safari など）。使えなければ undefined */
+export function safeStorage(): Storage | undefined {
   try {
     return typeof localStorage === 'undefined' ? undefined : localStorage;
   } catch {
     return undefined;
   }
 }
-const hintStorage = storageOrUndefined();
+const hintStorage = safeStorage();
 
 export const auth = createAuth({
   clientId: env.googleClientId,

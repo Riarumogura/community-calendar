@@ -162,6 +162,15 @@ describe('App', () => {
     expect(auth.signIn).toHaveBeenNthCalledWith(2);
   });
 
+  test('localStorage を参照すると例外になる端末（Cookie 無効の Safari など）でも、ログインして月表示まで進める', async () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
+    const now = new TZDate(Date.now(), 'Asia/Tokyo');
+    expect(await screen.findByRole('heading', { name: `${now.getFullYear()}年${now.getMonth() + 1}月` })).toBeTruthy();
+  });
+
   test('ログイン後、自分のカレンダーが未設定なら参加画面', async () => {
     await signInWith(async () => ({ status: 'ok', config: makeConfig([]) }));
     expect(await screen.findByRole('button', { name: '共有する' })).toBeTruthy();

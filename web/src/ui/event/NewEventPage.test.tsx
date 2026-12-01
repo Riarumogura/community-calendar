@@ -3,6 +3,7 @@ import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
 import type { CommunityConfig } from '@community-calendar/shared';
 import { setFlash } from '../../state/flash';
 import { resetMonth } from '../../state/monthData';
+import { AuthExpiredError } from '../../google/calendar';
 import { calendarApi, clearSession, relay, setConfig, setSession } from '../../state/session';
 import NewEventPage from './NewEventPage';
 
@@ -74,5 +75,17 @@ describe('NewEventPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '作成して招待を送る' }));
     expect(await screen.findByText('月表示')).toBeTruthy();
     expect(insert.mock.calls[0][2]).toBe(true);
+  });
+
+  test('NewEventPage: ログインの期限切れで［もう一度ログイン］待ちの間は、メールのチェックを変えられない', async () => {
+    const { insert } = setup();
+    insert.mockRejectedValueOnce(new AuthExpiredError('Calendar API 401'));
+    fireEvent.click(screen.getByRole('checkbox', { name: EMAIL_LABEL }));
+    fireEvent.input(screen.getByLabelText('タイトル'), { target: { value: 'ボドゲ会' } });
+    fireEvent.click(screen.getByRole('button', { name: '作成して招待を送る' }));
+    expect(await screen.findByText('ログインの有効期限が切れました')).toBeTruthy();
+    const check = screen.getByRole('checkbox', { name: EMAIL_LABEL }) as HTMLInputElement;
+    expect(check.checked).toBe(true);
+    expect(check.disabled).toBe(true);
   });
 });

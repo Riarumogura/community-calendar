@@ -10,6 +10,6 @@ button.reload-button {
   flex-shrink: 0;
 }
 
-button.reload-button:disabled {
+button.reload-button[aria-disabled='true'] {
   color: #b8c4e8;
 }
