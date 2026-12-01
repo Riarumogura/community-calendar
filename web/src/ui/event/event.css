@@ -290,3 +290,9 @@ button.danger {
 .ev-dialog__actions button {
   flex: 1;
 }
+
+/* 「参加者に Google からメールでも知らせる」 */
+label.ev-send-email {
+  margin: 8px 0;
+  font-size: 14px;
+}

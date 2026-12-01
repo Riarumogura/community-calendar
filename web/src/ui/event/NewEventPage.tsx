@@ -7,6 +7,7 @@ import { useMonth } from '../../state/monthData';
 import { calendarApi, config, relay, session } from '../../state/session';
 import { createActionRunner, createGroupEvent } from './actions';
 import EventForm, { ActionNotice, isDateKey, useDraftMonthEvents } from './EventForm';
+import SendEmailCheck from './SendEmailCheck';
 
 /** 全体の予定を作る。?date=YYYY-MM-DD があればその日、無ければ今日（JST） */
 export default function NewEventPage() {
@@ -25,6 +26,7 @@ export default function NewEventPage() {
     endTime: '21:00',
     attendeeEmails: viewer() ? [viewer().toLowerCase()] : [],
   });
+  const [sendEmail, setSendEmail] = createSignal(false);
   const eventsByEmail = useDraftMonthEvents(m, () => draft().date);
   const runner = createActionRunner({ reload: () => void m.reload(), done: () => navigate('/') });
 
@@ -33,7 +35,8 @@ export default function NewEventPage() {
     if (!c) return;
     const d = draft();
     const actor = viewer();
-    void runner.run(() => createGroupEvent({ api: calendarApi, relay, config: c }, d, actor));
+    const email = sendEmail();
+    void runner.run(() => createGroupEvent({ api: calendarApi, relay, config: c }, d, actor, email));
   }
 
   return (
@@ -49,10 +52,11 @@ export default function NewEventPage() {
         onChange={setDraft}
         members={members()}
         eventsByEmail={eventsByEmail()}
-        submitLabel="作成して招待を送る"
+        submitLabel={sendEmail() ? '作成して招待を送る' : '作成する'}
         onSubmit={submit}
         disabled={runner.busy()}
       >
+        <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} disabled={runner.busy()} />
         <ActionNotice runner={runner} />
       </EventForm>
     </main>

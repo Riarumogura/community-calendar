@@ -62,10 +62,10 @@ describe('calendar api', () => {
     extendedProperties: { shared: { ccUpdatedBy: 'm1@example.com' } },
   };
 
-  test('insertGroupEvent は sendUpdates=all、attendees、timeZone Asia/Tokyo、extendedProperties.shared.ccUpdatedBy を送る', async () => {
+  test('insertGroupEvent は sendEmail=true で sendUpdates=all、attendees、timeZone Asia/Tokyo、extendedProperties.shared.ccUpdatedBy を送る', async () => {
     const { f, calls } = fake([{ body: { id: 'e1' } }]);
     const api = createCalendarApi(() => 't', f);
-    const r = await api.insertGroupEvent('cal', input);
+    const r = await api.insertGroupEvent('cal', input, true);
     expect(r.id).toBe('e1');
     expect(calls[0].url).toBe(`${B}/calendars/cal/events?sendUpdates=all`);
     expect(calls[0].init.method).toBe('POST');
@@ -75,23 +75,36 @@ describe('calendar api', () => {
   test('patchGroupEvent は If-Match に etag を付け、412 なら ConflictError', async () => {
     const { f, calls } = fake([{ body: { id: 'e1' } }, { status: 412, body: {} }]);
     const api = createCalendarApi(() => 't', f);
-    await api.patchGroupEvent('cal', 'e/1', '"etag1"', input);
+    await api.patchGroupEvent('cal', 'e/1', '"etag1"', input, true);
     expect(calls[0].url).toBe(`${B}/calendars/cal/events/e%2F1?sendUpdates=all`);
     expect(calls[0].init.method).toBe('PATCH');
     expect(hdr(calls[0], 'If-Match')).toBe('"etag1"');
     expect(JSON.parse(calls[0].init.body as string)).toEqual(expectedBody);
-    await expect(api.patchGroupEvent('cal', 'e1', '"x"', input)).rejects.toBeInstanceOf(ConflictError);
+    await expect(api.patchGroupEvent('cal', 'e1', '"x"', input, true)).rejects.toBeInstanceOf(ConflictError);
   });
 
-  test('deleteGroupEvent は sendUpdates=all（404/410 は成功扱い）', async () => {
+  test('deleteGroupEvent は sendEmail=true で sendUpdates=all（404/410 は成功扱い）', async () => {
     const { f, calls } = fake([{ status: 204 }, { status: 404 }, { status: 410 }, { status: 500, body: { error: { message: 'boom' } } }]);
     const api = createCalendarApi(() => 't', f);
-    await api.deleteGroupEvent('cal', 'e1');
+    await api.deleteGroupEvent('cal', 'e1', true);
     expect(calls[0].url).toBe(`${B}/calendars/cal/events/e1?sendUpdates=all`);
     expect(calls[0].init.method).toBe('DELETE');
-    await api.deleteGroupEvent('cal', 'e1');
-    await api.deleteGroupEvent('cal', 'e1');
-    await expect(api.deleteGroupEvent('cal', 'e1')).rejects.toThrow(/500.*boom/);
+    await api.deleteGroupEvent('cal', 'e1', true);
+    await api.deleteGroupEvent('cal', 'e1', true);
+    await expect(api.deleteGroupEvent('cal', 'e1', true)).rejects.toThrow(/500.*boom/);
+  });
+
+  test('sendEmail=false なら作成・変更・削除とも sendUpdates=none', async () => {
+    const { f, calls } = fake([{ body: { id: 'e1' } }, { body: { id: 'e1' } }, { status: 204 }]);
+    const api = createCalendarApi(() => 't', f);
+    await api.insertGroupEvent('cal', input, false);
+    await api.patchGroupEvent('cal', 'e1', '"etag1"', input, false);
+    await api.deleteGroupEvent('cal', 'e1', false);
+    expect(calls.map((c) => c.url)).toEqual([
+      `${B}/calendars/cal/events?sendUpdates=none`,
+      `${B}/calendars/cal/events/e1?sendUpdates=none`,
+      `${B}/calendars/cal/events/e1?sendUpdates=none`,
+    ]);
   });
 
   test('401 → AuthExpiredError、403 → ForbiddenError', async () => {

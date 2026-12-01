@@ -78,28 +78,40 @@ async function perform(deps: ActionDeps, write: () => Promise<unknown>, payload:
   return { ok: true, discordOk };
 }
 
-export function createGroupEvent(deps: ActionDeps, draft: EventDraft, actorEmail: string): Promise<ActionResult> {
+/** sendEmail: 参加者に Google からメールを送るか（Discord への投稿はどちらでも行う） */
+export function createGroupEvent(
+  deps: ActionDeps,
+  draft: EventDraft,
+  actorEmail: string,
+  sendEmail: boolean,
+): Promise<ActionResult> {
   const input = toInput(draft, actorEmail);
   return perform(
     deps,
-    () => deps.api.insertGroupEvent(deps.config.communityCalendarId, input),
+    () => deps.api.insertGroupEvent(deps.config.communityCalendarId, input, sendEmail),
     () => ({ kind: 'created', event: summary(input) }),
   );
 }
 
-export function updateGroupEvent(deps: ActionDeps, before: GroupEvent, draft: EventDraft, actorEmail: string): Promise<ActionResult> {
+export function updateGroupEvent(
+  deps: ActionDeps,
+  before: GroupEvent,
+  draft: EventDraft,
+  actorEmail: string,
+  sendEmail: boolean,
+): Promise<ActionResult> {
   const input = toInput(draft, actorEmail);
   return perform(
     deps,
-    () => deps.api.patchGroupEvent(deps.config.communityCalendarId, before.id, before.etag, input),
+    () => deps.api.patchGroupEvent(deps.config.communityCalendarId, before.id, before.etag, input, sendEmail),
     () => ({ kind: 'updated', before: summaryOf(before), after: summary(input) }),
   );
 }
 
-export function removeGroupEvent(deps: ActionDeps, ev: GroupEvent): Promise<ActionResult> {
+export function removeGroupEvent(deps: ActionDeps, ev: GroupEvent, sendEmail: boolean): Promise<ActionResult> {
   return perform(
     deps,
-    () => deps.api.deleteGroupEvent(deps.config.communityCalendarId, ev.id),
+    () => deps.api.deleteGroupEvent(deps.config.communityCalendarId, ev.id, sendEmail),
     () => ({ kind: 'deleted', event: summaryOf(ev) }),
   );
 }

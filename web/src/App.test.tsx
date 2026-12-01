@@ -254,7 +254,7 @@ describe('App', () => {
 
     fireEvent.input(screen.getByLabelText('タイトル'), { target: { value: 'ボドゲ会' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'b' }));
-    fireEvent.click(screen.getByRole('button', { name: '作成して招待を送る' }));
+    fireEvent.click(screen.getByRole('button', { name: '作成する' })); // メールは初期値オフ
 
     expect(await screen.findByText('Discord への投稿に失敗しました')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: /月の全体の予定/ })).toBeTruthy();
@@ -264,7 +264,7 @@ describe('App', () => {
       end: new Date('2030-12-12T21:00:00+09:00'),
       attendeeEmails: ['me@example.com', 'b@example.com'],
       updatedBy: 'me@example.com',
-    });
+    }, false);
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'created' }));
   });
 

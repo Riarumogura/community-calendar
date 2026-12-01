@@ -43,15 +43,15 @@ const before: GroupEvent = {
 function fakes() {
   const calls: string[] = [];
   const api = {
-    insertGroupEvent: vi.fn(async (_cal: string, _b: GroupEventInput) => {
+    insertGroupEvent: vi.fn(async (_cal: string, _b: GroupEventInput, _sendEmail: boolean) => {
       calls.push('insert');
       return { id: 'new', iCalUID: 'new@google.com', etag: '"1"', start: {}, end: {} };
     }),
-    patchGroupEvent: vi.fn(async (_cal: string, _id: string, _etag: string, _b: GroupEventInput) => {
+    patchGroupEvent: vi.fn(async (_cal: string, _id: string, _etag: string, _b: GroupEventInput, _sendEmail: boolean) => {
       calls.push('patch');
       return { id: 'ev1', iCalUID: 'ev1@google.com', etag: '"2"', start: {}, end: {} };
     }),
-    deleteGroupEvent: vi.fn(async (_cal: string, _id: string) => {
+    deleteGroupEvent: vi.fn(async (_cal: string, _id: string, _sendEmail: boolean) => {
       calls.push('delete');
     }),
   };
@@ -67,7 +67,7 @@ function fakes() {
 
 test('createGroupEvent: insertGroupEvent → notify(created) の順。notify が false でも ok:true, discordOk:false', async () => {
   const { api, relay, deps, calls } = fakes();
-  expect(await createGroupEvent(deps, draft, 'me@example.com')).toEqual({ ok: true, discordOk: true });
+  expect(await createGroupEvent(deps, draft, 'me@example.com', false)).toEqual({ ok: true, discordOk: true });
   expect(calls).toEqual(['insert', 'notify']);
   expect(api.insertGroupEvent).toHaveBeenCalledWith('group-1', {
     title: 'ボドゲ会',
@@ -75,7 +75,7 @@ test('createGroupEvent: insertGroupEvent → notify(created) の順。notify が
     end: new Date('2026-12-12T23:00:00+09:00'),
     attendeeEmails: ['me@example.com', 'a@example.com'],
     updatedBy: 'me@example.com',
-  });
+    }, false);
   expect(relay.notify).toHaveBeenCalledWith({
     kind: 'created',
     event: {
@@ -87,20 +87,20 @@ test('createGroupEvent: insertGroupEvent → notify(created) の順。notify が
   });
 
   relay.notify.mockResolvedValueOnce(false);
-  expect(await createGroupEvent(deps, draft, 'me@example.com')).toEqual({ ok: true, discordOk: false });
+  expect(await createGroupEvent(deps, draft, 'me@example.com', false)).toEqual({ ok: true, discordOk: false });
 });
 
 test('updateGroupEvent: patch に before.etag を渡し、ConflictError なら error:conflict（notify しない）', async () => {
   const { api, relay, deps } = fakes();
   api.patchGroupEvent.mockRejectedValueOnce(new ConflictError('Calendar API 412'));
-  expect(await updateGroupEvent(deps, before, draft, 'me@example.com')).toEqual({ ok: false, error: 'conflict' });
-  expect(api.patchGroupEvent).toHaveBeenCalledWith('group-1', 'ev1', '"etag-1"', expect.objectContaining({ title: 'ボドゲ会' }));
+  expect(await updateGroupEvent(deps, before, draft, 'me@example.com', true)).toEqual({ ok: false, error: 'conflict' });
+  expect(api.patchGroupEvent).toHaveBeenCalledWith('group-1', 'ev1', '"etag-1"', expect.objectContaining({ title: 'ボドゲ会' }), true);
   expect(relay.notify).not.toHaveBeenCalled();
 
   api.patchGroupEvent.mockRejectedValueOnce(new ForbiddenError('Calendar API 403'));
-  expect(await updateGroupEvent(deps, before, draft, 'me@example.com')).toEqual({ ok: false, error: 'forbidden' });
+  expect(await updateGroupEvent(deps, before, draft, 'me@example.com', true)).toEqual({ ok: false, error: 'forbidden' });
   api.patchGroupEvent.mockRejectedValueOnce(new Error('Calendar API 500'));
-  expect(await updateGroupEvent(deps, before, draft, 'me@example.com')).toEqual({ ok: false, error: 'other' });
+  expect(await updateGroupEvent(deps, before, draft, 'me@example.com', true)).toEqual({ ok: false, error: 'other' });
   expect(relay.notify).not.toHaveBeenCalled();
 });
 
@@ -113,7 +113,7 @@ test('updateGroupEvent: notify は updated で before/after を送る', async ()
     endTime: '18:00',
     attendeeEmails: ['me@example.com', 'a@example.com'],
   };
-  expect(await updateGroupEvent(deps, before, after, 'me@example.com')).toEqual({ ok: true, discordOk: true });
+  expect(await updateGroupEvent(deps, before, after, 'me@example.com', true)).toEqual({ ok: true, discordOk: true });
   expect(calls).toEqual(['patch', 'notify']);
   expect(relay.notify).toHaveBeenCalledWith({
     kind: 'updated',
@@ -136,20 +136,20 @@ test('AuthExpiredError → error:auth。フォームの入力は消えない', a
   const { api, relay, deps } = fakes();
   const copy = structuredClone(draft);
   api.insertGroupEvent.mockRejectedValueOnce(new AuthExpiredError('Calendar API 401'));
-  expect(await createGroupEvent(deps, draft, 'me@example.com')).toEqual({ ok: false, error: 'auth' });
+  expect(await createGroupEvent(deps, draft, 'me@example.com', false)).toEqual({ ok: false, error: 'auth' });
   api.patchGroupEvent.mockRejectedValueOnce(new AuthExpiredError('Calendar API 401'));
-  expect(await updateGroupEvent(deps, before, draft, 'me@example.com')).toEqual({ ok: false, error: 'auth' });
+  expect(await updateGroupEvent(deps, before, draft, 'me@example.com', true)).toEqual({ ok: false, error: 'auth' });
   api.deleteGroupEvent.mockRejectedValueOnce(new AuthExpiredError('Calendar API 401'));
-  expect(await removeGroupEvent(deps, before)).toEqual({ ok: false, error: 'auth' });
+  expect(await removeGroupEvent(deps, before, false)).toEqual({ ok: false, error: 'auth' });
   expect(draft).toEqual(copy);
   expect(relay.notify).not.toHaveBeenCalled();
 });
 
 test('removeGroupEvent: deleteGroupEvent → notify(deleted)', async () => {
   const { api, relay, deps, calls } = fakes();
-  expect(await removeGroupEvent(deps, before)).toEqual({ ok: true, discordOk: true });
+  expect(await removeGroupEvent(deps, before, false)).toEqual({ ok: true, discordOk: true });
   expect(calls).toEqual(['delete', 'notify']);
-  expect(api.deleteGroupEvent).toHaveBeenCalledWith('group-1', 'ev1');
+  expect(api.deleteGroupEvent).toHaveBeenCalledWith('group-1', 'ev1', false);
   expect(relay.notify).toHaveBeenCalledWith({
     kind: 'deleted',
     event: {
@@ -159,4 +159,15 @@ test('removeGroupEvent: deleteGroupEvent → notify(deleted)', async () => {
       attendeeEmails: ['a@example.com', 'c@example.com'],
     },
   });
+});
+
+test('sendEmail は呼び出しごとにそのまま API に渡す（作成 true・変更 false・削除 true）', async () => {
+  const { api, relay, deps } = fakes();
+  await createGroupEvent(deps, draft, 'me@example.com', true);
+  await updateGroupEvent(deps, before, draft, 'me@example.com', false);
+  await removeGroupEvent(deps, before, true);
+  expect(api.insertGroupEvent.mock.calls[0][2]).toBe(true);
+  expect(api.patchGroupEvent.mock.calls[0][4]).toBe(false);
+  expect(api.deleteGroupEvent.mock.calls[0][2]).toBe(true);
+  expect(relay.notify).toHaveBeenCalledTimes(3);
 });

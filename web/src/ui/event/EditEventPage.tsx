@@ -12,6 +12,7 @@ import { calendarApi, config, relay, session } from '../../state/session';
 import { createActionRunner, DELETE_FAILED, removeGroupEvent, updateGroupEvent } from './actions';
 import ConfirmDialog from './ConfirmDialog';
 import EventForm, { ActionNotice, mdWeekday, useDraftMonthEvents } from './EventForm';
+import SendEmailCheck from './SendEmailCheck';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -43,6 +44,12 @@ export default function EditEventPage() {
   const [ev, setEv] = createSignal<GroupEvent>();
   const [draft, setDraft] = createSignal<EventDraft>();
   const [dialog, setDialog] = createSignal<'save' | 'delete' | null>(null);
+  const [sendEmail, setSendEmail] = createSignal(false);
+  /** メールの選択は確認を開くたびにオフに戻す（前回の選択を覚えない） */
+  function openDialog(kind: 'save' | 'delete') {
+    setSendEmail(false);
+    setDialog(kind);
+  }
   const before = createMemo(() => {
     const g = ev();
     return g ? baseDraft(g) : undefined;
@@ -86,14 +93,16 @@ export default function EditEventPage() {
     setDialog(null);
     if (!g || !d) return;
     const actor = viewer();
-    void runner.run(() => updateGroupEvent(deps(), g, d, actor));
+    const email = sendEmail();
+    void runner.run(() => updateGroupEvent(deps(), g, d, actor, email));
   }
 
   function remove() {
     const g = ev();
     setDialog(null);
     if (!g) return;
-    void runner.run(() => removeGroupEvent(deps(), g), DELETE_FAILED);
+    const email = sendEmail();
+    void runner.run(() => removeGroupEvent(deps(), g, email), DELETE_FAILED);
   }
 
   const back = () => navigate('/');
@@ -162,13 +171,13 @@ export default function EditEventPage() {
                   excludeICalUID={g().iCalUID}
                   before={before()}
                   submitLabel="変更を保存"
-                  onSubmit={() => setDialog('save')}
+                  onSubmit={() => openDialog('save')}
                   disabled={runner.busy()}
                 >
                   <ActionNotice runner={runner} />
                 </EventForm>
               </Show>
-              <button type="button" class="ev-delete" disabled={runner.busy()} onClick={() => setDialog('delete')}>
+              <button type="button" class="ev-delete" disabled={runner.busy()} onClick={() => openDialog('delete')}>
                 全員の予定から削除
               </button>
               <Show when={dialog() === 'save'}>
@@ -181,7 +190,12 @@ export default function EditEventPage() {
                   <ul>
                     <For each={changes()}>{(c) => <li>{c}</li>}</For>
                   </ul>
-                  <p class="ev-dialog__note">参加者には Google から変更のメールが届き、Discord にもお知らせします。</p>
+                  <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} />
+                  <p class="ev-dialog__note">
+                    {sendEmail()
+                      ? '参加者には Google から変更のメールが届き、Discord にもお知らせします。'
+                      : 'Discord にお知らせします（メールは送りません）。'}
+                  </p>
                 </ConfirmDialog>
               </Show>
               <Show when={dialog() === 'delete'}>
@@ -191,7 +205,9 @@ export default function EditEventPage() {
                   danger
                   onConfirm={remove}
                   onCancel={() => setDialog(null)}
-                />
+                >
+                  <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} />
+                </ConfirmDialog>
               </Show>
             </>
           )}

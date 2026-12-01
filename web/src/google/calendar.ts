@@ -60,6 +60,7 @@ export function createCalendarApi(
   }
 
   const json = async <T>(p: Promise<Response>) => (await p).json() as Promise<T>;
+  const sendUpdates = (sendEmail: boolean) => (sendEmail ? 'all' : 'none');
 
   return {
     async listEvents(calendarId: string, timeMin: Date, timeMax: Date): Promise<GApiEvent[]> {
@@ -83,18 +84,25 @@ export function createCalendarApi(
       return out;
     },
 
-    insertGroupEvent(calendarId: string, body: GroupEventInput): Promise<GApiEvent> {
+    /** sendEmail: 参加者に Google からメールを送るか（予定ごとに画面で選ぶ。初期値は送らない） */
+    insertGroupEvent(calendarId: string, body: GroupEventInput, sendEmail: boolean): Promise<GApiEvent> {
       return json(
-        request(`/calendars/${enc(calendarId)}/events?sendUpdates=all`, {
+        request(`/calendars/${enc(calendarId)}/events?sendUpdates=${sendUpdates(sendEmail)}`, {
           method: 'POST',
           body: eventBody(body),
         }),
       );
     },
 
-    patchGroupEvent(calendarId: string, eventId: string, etag: string, body: GroupEventInput): Promise<GApiEvent> {
+    patchGroupEvent(
+      calendarId: string,
+      eventId: string,
+      etag: string,
+      body: GroupEventInput,
+      sendEmail: boolean,
+    ): Promise<GApiEvent> {
       return json(
-        request(`/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=all`, {
+        request(`/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${sendUpdates(sendEmail)}`, {
           method: 'PATCH',
           headers: { 'If-Match': etag },
           body: eventBody(body),
@@ -102,8 +110,8 @@ export function createCalendarApi(
       );
     },
 
-    async deleteGroupEvent(calendarId: string, eventId: string): Promise<void> {
-      await request(`/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=all`, {
+    async deleteGroupEvent(calendarId: string, eventId: string, sendEmail: boolean): Promise<void> {
+      await request(`/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${sendUpdates(sendEmail)}`, {
         method: 'DELETE',
         okStatuses: [404, 410],
       });
