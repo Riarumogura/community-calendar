@@ -70,6 +70,17 @@
   background: #ffffff;
   border: 1px solid #c9ced6;
   border-radius: 8px;
+  /* iOS Safari は既定の見た目のままだと固有の幅を持ち、width/min-width が効かずにはみ出す */
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* appearance: none で中央寄せになる値を、タイトル欄と同じ左寄せに */
+.ev input[type='date']::-webkit-date-and-time-value,
+.ev input[type='time']::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
 }
 
 .ev input.is-changed {
