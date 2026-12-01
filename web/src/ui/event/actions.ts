@@ -61,14 +61,23 @@ function classify(e: unknown): 'auth' | 'forbidden' | 'conflict' | 'other' {
   return 'other';
 }
 
-/** カレンダーへの書き込みが通ったときだけ Discord への投稿を頼む（投稿の失敗では取り消さない） */
-async function perform(deps: ActionDeps, write: () => Promise<unknown>, payload: () => NotifyPayload): Promise<ActionResult> {
+/**
+ * カレンダーへの書き込みが通り、Discord への投稿を選んだときだけ投稿を頼む（投稿の失敗では取り消さない）。
+ * 投稿を頼まなかったときの discordOk は true（失敗の表示を出さない）
+ */
+async function perform(
+  deps: ActionDeps,
+  write: () => Promise<unknown>,
+  notifyDiscord: boolean,
+  payload: () => NotifyPayload,
+): Promise<ActionResult> {
   try {
     await write();
   } catch (e) {
     console.warn('group event write failed', e);
     return { ok: false, error: classify(e) };
   }
+  if (!notifyDiscord) return { ok: true, discordOk: true };
   let discordOk = false;
   try {
     discordOk = await deps.relay.notify(payload());
@@ -78,17 +87,20 @@ async function perform(deps: ActionDeps, write: () => Promise<unknown>, payload:
   return { ok: true, discordOk };
 }
 
-/** sendEmail: 参加者に Google からメールを送るか（Discord への投稿はどちらでも行う） */
+/** 予定ごとの知らせ方。sendEmail: 参加者に Google からメールを送るか / notifyDiscord: Discord のチャンネルに投稿するか */
+export type NotifyChoice = { sendEmail: boolean; notifyDiscord: boolean };
+
 export function createGroupEvent(
   deps: ActionDeps,
   draft: EventDraft,
   actorEmail: string,
-  sendEmail: boolean,
+  choice: NotifyChoice,
 ): Promise<ActionResult> {
   const input = toInput(draft, actorEmail);
   return perform(
     deps,
-    () => deps.api.insertGroupEvent(deps.config.communityCalendarId, input, sendEmail),
+    () => deps.api.insertGroupEvent(deps.config.communityCalendarId, input, choice.sendEmail),
+    choice.notifyDiscord,
     () => ({ kind: 'created', event: summary(input) }),
   );
 }
@@ -98,20 +110,22 @@ export function updateGroupEvent(
   before: GroupEvent,
   draft: EventDraft,
   actorEmail: string,
-  sendEmail: boolean,
+  choice: NotifyChoice,
 ): Promise<ActionResult> {
   const input = toInput(draft, actorEmail);
   return perform(
     deps,
-    () => deps.api.patchGroupEvent(deps.config.communityCalendarId, before.id, before.etag, input, sendEmail),
+    () => deps.api.patchGroupEvent(deps.config.communityCalendarId, before.id, before.etag, input, choice.sendEmail),
+    choice.notifyDiscord,
     () => ({ kind: 'updated', before: summaryOf(before), after: summary(input) }),
   );
 }
 
-export function removeGroupEvent(deps: ActionDeps, ev: GroupEvent, sendEmail: boolean): Promise<ActionResult> {
+export function removeGroupEvent(deps: ActionDeps, ev: GroupEvent, choice: NotifyChoice): Promise<ActionResult> {
   return perform(
     deps,
-    () => deps.api.deleteGroupEvent(deps.config.communityCalendarId, ev.id, sendEmail),
+    () => deps.api.deleteGroupEvent(deps.config.communityCalendarId, ev.id, choice.sendEmail),
+    choice.notifyDiscord,
     () => ({ kind: 'deleted', event: summaryOf(ev) }),
   );
 }
