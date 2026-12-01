@@ -70,7 +70,7 @@ export function ActionNotice(props: { runner: ActionRunner }) {
   );
 }
 
-/** 予定の作成・編集で共通の入力欄。before を渡すと変えた所を黄色で示す */
+/** 予定の作成・編集で共通の入力欄。before を渡すと変えた欄をオレンジの枠で示す */
 export default function EventForm(props: {
   draft: EventDraft;
   onChange: (d: EventDraft) => void;
@@ -119,8 +119,9 @@ export default function EventForm(props: {
   const changed = () => !props.before || diffDraft(props.before, { ...props.draft, title: props.draft.title.trim() }).length > 0;
   const titleChanged = () => !!props.before && props.draft.title.trim() !== props.before.title;
   const dateChanged = () => !!props.before && props.draft.date !== props.before.date;
-  const timeChanged = () =>
-    !!props.before && (props.draft.startTime !== props.before.startTime || props.draft.endTime !== props.before.endTime);
+  const startChanged = () => !!props.before && props.draft.startTime !== props.before.startTime;
+  const endChanged = () => !!props.before && props.draft.endTime !== props.before.endTime;
+  const timeChanged = () => startChanged() || endChanged();
   const allOn = () => all().length > 0 && all().every((e) => selected().has(e));
 
   return (
@@ -157,7 +158,7 @@ export default function EventForm(props: {
           <input
             type="time"
             step="300"
-            classList={{ 'is-changed': timeChanged() }}
+            classList={{ 'is-changed': startChanged() }}
             value={props.draft.startTime}
             onInput={(e) => set({ startTime: e.currentTarget.value })}
           />
@@ -167,7 +168,7 @@ export default function EventForm(props: {
           <input
             type="time"
             step="300"
-            classList={{ 'is-changed': timeChanged() }}
+            classList={{ 'is-changed': endChanged() }}
             value={props.draft.endTime}
             onInput={(e) => set({ endTime: e.currentTarget.value })}
           />

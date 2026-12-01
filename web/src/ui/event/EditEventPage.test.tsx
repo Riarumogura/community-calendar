@@ -135,6 +135,24 @@ describe('EditEventPage', () => {
     expect(screen.getByText('変更前: 忘年会の買い出し')).toBeTruthy();
   });
 
+  test('EditEventPage: 開始だけ変えたら開始の欄だけに印が付く', async () => {
+    setup();
+    await screen.findByDisplayValue('忘年会の買い出し');
+    fireEvent.input(screen.getByLabelText('開始'), { target: { value: '14:00' } });
+    expect(screen.getByLabelText('開始').classList.contains('is-changed')).toBe(true);
+    expect(screen.getByLabelText('終了').classList.contains('is-changed')).toBe(false);
+    expect(screen.getByText('変更前: 13:00–17:00')).toBeTruthy();
+  });
+
+  test('EditEventPage: 終了だけ変えたら終了の欄だけに印が付く', async () => {
+    setup();
+    await screen.findByDisplayValue('忘年会の買い出し');
+    fireEvent.input(screen.getByLabelText('終了'), { target: { value: '18:00' } });
+    expect(screen.getByLabelText('開始').classList.contains('is-changed')).toBe(false);
+    expect(screen.getByLabelText('終了').classList.contains('is-changed')).toBe(true);
+    expect(screen.getByText('変更前: 13:00–17:00')).toBeTruthy();
+  });
+
   test('EditEventPage:［変更を保存］で describeChanges の一覧つき確認 →［保存する］で更新', async () => {
     const { history, patch, notify } = setup();
     notify.mockResolvedValue(false);
