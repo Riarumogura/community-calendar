@@ -1,7 +1,7 @@
 import { createSignal } from 'solid-js';
 import type { CommunityConfig } from '@community-calendar/shared';
 import { env } from '../env';
-import { createAuth, GOOGLE_SCOPES, type GisLike, type Session } from '../google/auth';
+import { createAuth, GOOGLE_SCOPES, localStorageHint, type GisLike, type Session } from '../google/auth';
 import { createCalendarApi } from '../google/calendar';
 import { createRelayClient, type ConfigResult } from '../relay/client';
 
@@ -34,12 +34,23 @@ export const [fromCache, setFromCache] = createSignal(false);
 /** ［別のアカウントでログイン］の後、次のログインで Google にアカウントを選ばせる */
 export const [forceAccountSelect, setForceAccountSelect] = createSignal(false);
 
+/** localStorage は参照しただけで例外を投げる端末がある（Cookie を無効にした Safari など） */
+function storageOrUndefined(): Storage | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+const hintStorage = storageOrUndefined();
+
 export const auth = createAuth({
   clientId: env.googleClientId,
   scopes: GOOGLE_SCOPES,
   gis: lazyGis,
   fetch: (input, init) => globalThis.fetch(input, init),
   now: () => Date.now(),
+  hint: hintStorage && localStorageHint(hintStorage),
 });
 
 const token = () => session()?.accessToken ?? '';

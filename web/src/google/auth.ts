@@ -27,6 +27,32 @@ export type GisLike = {
   }): { requestAccessToken(overrides?: Record<string, unknown>): void };
 };
 
+/** 前回ログインしたメールアドレスの保存先（次のログインで Google のアカウント選択を省くため） */
+export type LoginHintStore = { load(): string | null; save(email: string): void };
+
+/** localStorage に保存する。使えない端末（例外を投げる）では何もしない */
+export function localStorageHint(
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  key = 'community-calendar:login-hint',
+): LoginHintStore {
+  return {
+    load() {
+      try {
+        return storage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    save(email) {
+      try {
+        storage.setItem(key, email);
+      } catch {
+        // 保存できなくてもログインは続ける
+      }
+    },
+  };
+}
+
 const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 const EXPIRY_MARGIN_MS = 60_000;
 
@@ -36,6 +62,7 @@ export function createAuth(deps: {
   gis: GisLike;
   fetch: typeof fetch;
   now: () => number;
+  hint?: LoginHintStore;
 }) {
   let session: Session | null = null;
 
@@ -51,7 +78,10 @@ export function createAuth(deps: {
         },
         error_callback: (err) => reject(new Error(err.type ?? err.message ?? 'sign_in_failed')),
       });
+      // GIS の prompt の既定値は select_account。前回のアカウントが分かれば選択を省く（prompt '' は初回だけ同意）
+      const hint = opts.selectAccount ? null : deps.hint?.load();
       if (opts.selectAccount) client.requestAccessToken({ prompt: 'select_account' });
+      else if (hint) client.requestAccessToken({ prompt: '', login_hint: hint });
       else client.requestAccessToken();
     }).then(async (resp) => {
       const granted = new Set((resp.scope ?? '').split(/\s+/).filter(Boolean));
@@ -74,6 +104,7 @@ export function createAuth(deps: {
         name: info.name ?? info.email,
         pictureUrl: info.picture,
       };
+      deps.hint?.save(info.email);
       return session;
     });
   }

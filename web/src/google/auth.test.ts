@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createAuth, type GisLike } from './auth';
+import { createAuth, localStorageHint, type GisLike, type LoginHintStore } from './auth';
 
 const CAL = [
   'https://www.googleapis.com/auth/calendar.events',
@@ -9,7 +9,7 @@ const CAL = [
 ];
 const SCOPES = ['openid', 'email', 'profile', ...CAL].join(' ');
 
-function setup(resp: Record<string, unknown> | 'error', opts: { now?: () => number } = {}) {
+function setup(resp: Record<string, unknown> | 'error', opts: { now?: () => number; hint?: LoginHintStore } = {}) {
   let cfg: Parameters<GisLike['initTokenClient']>[0] | undefined;
   const requests: unknown[][] = [];
   const gis: GisLike = {
@@ -38,6 +38,7 @@ function setup(resp: Record<string, unknown> | 'error', opts: { now?: () => numb
     gis,
     fetch: f as unknown as typeof fetch,
     now: opts.now ?? (() => 1_000_000),
+    hint: opts.hint,
   });
   return { auth, calls, getCfg: () => cfg, requests };
 }
@@ -108,5 +109,61 @@ describe('auth', () => {
     await auth.signIn();
     auth.signOut();
     expect(auth.current()).toBeNull();
+  });
+});
+
+describe('login_hint', () => {
+  function memoryHint(initial: string | null = null) {
+    let v = initial;
+    return { load: vi.fn(() => v), save: vi.fn((e: string) => void (v = e)) };
+  }
+
+  test('auth.signIn: 保存したヒントがあれば prompt:\'\' と login_hint を付ける', async () => {
+    const { auth, requests } = setup(ok, { hint: memoryHint('me@example.com') });
+    await auth.signIn();
+    expect(requests).toEqual([[{ prompt: '', login_hint: 'me@example.com' }]]);
+  });
+
+  test('auth.signIn: ヒントが無ければ今までどおり引数なし', async () => {
+    const { auth, requests } = setup(ok, { hint: memoryHint() });
+    await auth.signIn();
+    expect(requests).toEqual([[]]);
+  });
+
+  test('auth.signIn: selectAccount のときはヒントを渡さず prompt:\'select_account\'', async () => {
+    const { auth, requests } = setup(ok, { hint: memoryHint('old@example.com') });
+    await auth.signIn({ selectAccount: true });
+    expect(requests).toEqual([[{ prompt: 'select_account' }]]);
+  });
+
+  test('auth.signIn: 成功したら userinfo の email をヒントに保存する', async () => {
+    const hint = memoryHint('old@example.com');
+    await setup(ok, { hint }).auth.signIn({ selectAccount: true });
+    expect(hint.save).toHaveBeenCalledTimes(1);
+    expect(hint.save).toHaveBeenCalledWith('me@example.com');
+  });
+
+  test('auth.signIn: 失敗したらヒントを保存しない', async () => {
+    const hint = memoryHint();
+    await expect(setup('error', { hint }).auth.signIn()).rejects.toThrow();
+    expect(hint.save).not.toHaveBeenCalled();
+  });
+
+  test('localStorageHint: save した値を load で返す', () => {
+    const m = new Map<string, string>();
+    const h = localStorageHint({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) });
+    expect(h.load()).toBeNull();
+    h.save('me@example.com');
+    expect(h.load()).toBe('me@example.com');
+    expect(m.get('community-calendar:login-hint')).toBe('me@example.com');
+  });
+
+  test('localStorageHint: getItem/setItem が例外を投げても load は null、save は何もしない', () => {
+    const boom = () => {
+      throw new Error('SecurityError');
+    };
+    const h = localStorageHint({ getItem: boom, setItem: boom });
+    expect(h.load()).toBeNull();
+    expect(() => h.save('me@example.com')).not.toThrow();
   });
 });
