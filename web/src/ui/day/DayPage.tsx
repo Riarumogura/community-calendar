@@ -7,6 +7,7 @@ import { jstAt, jstDateKey, jstDayStart, TZ } from '../../domain/time';
 import type { CalEvent } from '../../domain/types';
 import { AuthExpiredError } from '../../google/calendar';
 import { useMonth } from '../../state/monthData';
+import ReloadButton from '../common/ReloadButton';
 import { config, session } from '../../state/session';
 import Avatar from '../common/Avatar';
 import { layoutColumn } from './layout';
@@ -80,6 +81,9 @@ export default function DayPage(props: { onAuthExpired: () => void }) {
                 <h1>
                   {t().getMonth() + 1}月{t().getDate()}日({DOW[t().getDay()]})
                 </h1>
+                <span class="day__tools">
+                  <ReloadButton onClick={() => void m.reload()} busy={m.loading()} />
+                </span>
               </header>
               <Show
                 when={data()}

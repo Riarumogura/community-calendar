@@ -166,6 +166,17 @@ describe('DayPage', () => {
     expect(within(col('自分')).queryByText('読み込めません')).toBeNull();
   });
 
+  test('DayPage: ［予定を読み直す］を押すと読み直す', async () => {
+    setup();
+    expect(await screen.findByText('ランチ')).toBeTruthy();
+    const button = () => screen.getByRole('button', { name: '予定を読み直す' }) as HTMLButtonElement;
+    await waitFor(() => expect(button().disabled).toBe(false));
+    const list = vi.mocked(calendarApi.listEvents);
+    const before = list.mock.calls.length;
+    fireEvent.click(button());
+    await waitFor(() => expect(list.mock.calls.length).toBe(before * 2));
+  });
+
   test('DayPage: 日付が正しくなければ案内と［戻る］', async () => {
     setup('2026-13-45');
     expect(await screen.findByText('日付が正しくありません')).toBeTruthy();

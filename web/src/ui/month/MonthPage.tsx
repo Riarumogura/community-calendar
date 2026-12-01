@@ -8,6 +8,7 @@ import { flash, setFlash } from '../../state/flash';
 import { highlightedDate, setHighlightedDate, useMonth } from '../../state/monthData';
 import { config, session } from '../../state/session';
 import Legend from '../common/Legend';
+import ReloadButton from '../common/ReloadButton';
 import DayCell from './DayCell';
 import GroupEventList from './GroupEventList';
 import './month.css';
@@ -42,11 +43,14 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
         <button type="button" class="month__nav" aria-label="次の月" onClick={() => m.next()}>
           ›
         </button>
-        <Show when={m.loading() && m.data()}>
-          <span class="month__status" role="status">
-            読み込み中…
-          </span>
-        </Show>
+        <div class="month__tools">
+          <Show when={m.loading() && m.data()}>
+            <span class="month__status" role="status">
+              読み込み中…
+            </span>
+          </Show>
+          <ReloadButton onClick={() => void m.reload()} busy={m.loading()} />
+        </div>
       </header>
       <Show when={flash()}>
         {(f) => (

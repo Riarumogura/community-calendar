@@ -18,6 +18,11 @@
   padding: 6px 0;
 }
 
+/* 見出しの右端の読み直しボタン */
+.day__tools {
+  margin-left: auto;
+}
+
 .day__head h1 {
   font-size: 1.15rem;
   margin: 0;
