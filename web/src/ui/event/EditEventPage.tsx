@@ -12,7 +12,7 @@ import { calendarApi, config, relay, session } from '../../state/session';
 import { createActionRunner, DELETE_FAILED, removeGroupEvent, updateGroupEvent } from './actions';
 import ConfirmDialog from './ConfirmDialog';
 import EventForm, { ActionNotice, mdWeekday, useDraftMonthEvents } from './EventForm';
-import SendEmailCheck from './SendEmailCheck';
+import NotifyCheck, { DISCORD_LABEL, EMAIL_LABEL } from './NotifyCheck';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -22,6 +22,14 @@ function safeDecode(s: string): string {
   } catch {
     return s;
   }
+}
+
+/** 変更の保存の確認に出す、知らせ方の注記 */
+function saveNote(discord: boolean, email: boolean): string {
+  if (discord && email) return '参加者には Google から変更のメールが届き、Discord にもお知らせします。';
+  if (discord) return 'Discord にお知らせします（メールは送りません）。';
+  if (email) return '参加者には Google から変更のメールが届きます（Discord には投稿しません）。';
+  return '保存します（Discord への投稿もメールもしません）。';
 }
 
 /** 変更前の比較に使う下書き（参加者は小文字のメール） */
@@ -45,9 +53,11 @@ export default function EditEventPage() {
   const [draft, setDraft] = createSignal<EventDraft>();
   const [dialog, setDialog] = createSignal<'save' | 'delete' | null>(null);
   const [sendEmail, setSendEmail] = createSignal(false);
-  /** メールの選択は確認を開くたびにオフに戻す（前回の選択を覚えない） */
+  const [notifyDiscord, setNotifyDiscord] = createSignal(false);
+  /** 知らせ方（メール・Discord）は確認を開くたびにオフに戻す（前回の選択を覚えない） */
   function openDialog(kind: 'save' | 'delete') {
     setSendEmail(false);
+    setNotifyDiscord(false);
     setDialog(kind);
   }
   const before = createMemo(() => {
@@ -86,6 +96,7 @@ export default function EditEventPage() {
   void load();
 
   const deps = () => ({ api: calendarApi, relay, config: config()! });
+  const currentChoice = () => ({ sendEmail: sendEmail(), notifyDiscord: notifyDiscord() });
 
   function save() {
     const g = ev();
@@ -93,16 +104,16 @@ export default function EditEventPage() {
     setDialog(null);
     if (!g || !d) return;
     const actor = viewer();
-    const email = sendEmail();
-    void runner.run(() => updateGroupEvent(deps(), g, d, actor, email));
+    const choice = currentChoice();
+    void runner.run(() => updateGroupEvent(deps(), g, d, actor, choice));
   }
 
   function remove() {
     const g = ev();
     setDialog(null);
     if (!g) return;
-    const email = sendEmail();
-    void runner.run(() => removeGroupEvent(deps(), g, email), DELETE_FAILED);
+    const choice = currentChoice();
+    void runner.run(() => removeGroupEvent(deps(), g, choice), DELETE_FAILED);
   }
 
   const back = () => navigate('/');
@@ -190,12 +201,9 @@ export default function EditEventPage() {
                   <ul>
                     <For each={changes()}>{(c) => <li>{c}</li>}</For>
                   </ul>
-                  <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} />
-                  <p class="ev-dialog__note">
-                    {sendEmail()
-                      ? '参加者には Google から変更のメールが届き、Discord にもお知らせします。'
-                      : 'Discord にお知らせします（メールは送りません）。'}
-                  </p>
+                  <NotifyCheck label={DISCORD_LABEL} checked={notifyDiscord()} onChange={setNotifyDiscord} />
+                  <NotifyCheck label={EMAIL_LABEL} checked={sendEmail()} onChange={setSendEmail} />
+                  <p class="ev-dialog__note">{saveNote(notifyDiscord(), sendEmail())}</p>
                 </ConfirmDialog>
               </Show>
               <Show when={dialog() === 'delete'}>
@@ -206,7 +214,8 @@ export default function EditEventPage() {
                   onConfirm={remove}
                   onCancel={() => setDialog(null)}
                 >
-                  <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} />
+                  <NotifyCheck label={DISCORD_LABEL} checked={notifyDiscord()} onChange={setNotifyDiscord} />
+                  <NotifyCheck label={EMAIL_LABEL} checked={sendEmail()} onChange={setSendEmail} />
                 </ConfirmDialog>
               </Show>
             </>

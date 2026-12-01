@@ -263,6 +263,7 @@ describe('App', () => {
 
     fireEvent.input(screen.getByLabelText('タイトル'), { target: { value: 'ボドゲ会' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'b' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Discord のチャンネルにもお知らせする' })); // Discord は初期値オフ
     fireEvent.click(screen.getByRole('button', { name: '作成する' })); // メールは初期値オフ
 
     expect(await screen.findByText('Discord への投稿に失敗しました')).toBeTruthy();

@@ -291,8 +291,8 @@ button.danger {
   flex: 1;
 }
 
-/* 「参加者に Google からメールでも知らせる」 */
-label.ev-send-email {
+/* 知らせ方のチェック（Discord・メール） */
+label.ev-notify {
   margin: 8px 0;
   font-size: 14px;
 }

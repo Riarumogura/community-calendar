@@ -7,7 +7,7 @@ import { useMonth } from '../../state/monthData';
 import { calendarApi, config, relay, session } from '../../state/session';
 import { createActionRunner, createGroupEvent } from './actions';
 import EventForm, { ActionNotice, isDateKey, useDraftMonthEvents } from './EventForm';
-import SendEmailCheck from './SendEmailCheck';
+import NotifyCheck, { DISCORD_LABEL, EMAIL_LABEL } from './NotifyCheck';
 
 /** 全体の予定を作る。?date=YYYY-MM-DD があればその日、無ければ今日（JST） */
 export default function NewEventPage() {
@@ -27,6 +27,7 @@ export default function NewEventPage() {
     attendeeEmails: viewer() ? [viewer().toLowerCase()] : [],
   });
   const [sendEmail, setSendEmail] = createSignal(false);
+  const [notifyDiscord, setNotifyDiscord] = createSignal(false);
   const eventsByEmail = useDraftMonthEvents(m, () => draft().date);
   const runner = createActionRunner({ reload: () => void m.reload(), done: () => navigate('/') });
 
@@ -35,8 +36,8 @@ export default function NewEventPage() {
     if (!c) return;
     const d = draft();
     const actor = viewer();
-    const email = sendEmail();
-    void runner.run(() => createGroupEvent({ api: calendarApi, relay, config: c }, d, actor, email));
+    const choice = { sendEmail: sendEmail(), notifyDiscord: notifyDiscord() };
+    void runner.run(() => createGroupEvent({ api: calendarApi, relay, config: c }, d, actor, choice));
   }
 
   return (
@@ -57,7 +58,18 @@ export default function NewEventPage() {
         disabled={runner.busy()}
       >
         {/* ［もう一度ログイン］のやり直しは最初に選んだ値で送るので、その間は変えられないようにする */}
-        <SendEmailCheck checked={sendEmail()} onChange={setSendEmail} disabled={runner.busy() || runner.needsLogin()} />
+        <NotifyCheck
+          label={DISCORD_LABEL}
+          checked={notifyDiscord()}
+          onChange={setNotifyDiscord}
+          disabled={runner.busy() || runner.needsLogin()}
+        />
+        <NotifyCheck
+          label={EMAIL_LABEL}
+          checked={sendEmail()}
+          onChange={setSendEmail}
+          disabled={runner.busy() || runner.needsLogin()}
+        />
         <ActionNotice runner={runner} />
       </EventForm>
     </main>

@@ -85,6 +85,8 @@ function setup(id = 'ev1', events: Record<string, GApiEvent> = { ev1: kaidashi()
 const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 const rowOf = (name: string) => box(name).closest('.ev-member') as HTMLElement;
 const EMAIL_LABEL = '参加者に Google からメールでも知らせる';
+const DISCORD_LABEL = 'Discord のチャンネルにもお知らせする';
+const inDialog = (name: string) => within(screen.getByRole('dialog')).getByRole('checkbox', { name }) as HTMLInputElement;
 const saveButton = () => screen.getByRole('button', { name: '変更を保存' }) as HTMLButtonElement;
 
 async function editTimesAndMembers() {
@@ -174,6 +176,7 @@ describe('EditEventPage', () => {
     expect(patch).not.toHaveBeenCalled();
 
     fireEvent.click(saveButton());
+    fireEvent.click(inDialog(DISCORD_LABEL));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存する' }));
     expect(await screen.findByText('月表示')).toBeTruthy();
     expect(history.get()).toBe('/');
@@ -233,6 +236,7 @@ describe('EditEventPage', () => {
       ),
     ).toBeTruthy();
     expect(del).not.toHaveBeenCalled();
+    fireEvent.click(inDialog(DISCORD_LABEL));
     fireEvent.click(within(dialog).getByRole('button', { name: '削除する' }));
     expect(await screen.findByText('月表示')).toBeTruthy();
     expect(history.get()).toBe('/');
@@ -241,28 +245,76 @@ describe('EditEventPage', () => {
     expect(flash()).toBeNull();
   });
 
-  test('EditEventPage: 保存の確認でチェックなしなら「Discord にお知らせします（メールは送りません）。」で sendEmail=false', async () => {
-    const { patch } = setup();
+  test('EditEventPage: 保存の確認の注記はチェックの組み合わせで4通り。初期値はどちらもオフ', async () => {
+    setup();
     await editTimesAndMembers();
     fireEvent.click(saveButton());
     const dialog = screen.getByRole('dialog');
-    expect((within(dialog).getByRole('checkbox', { name: EMAIL_LABEL }) as HTMLInputElement).checked).toBe(false);
+    expect(inDialog(DISCORD_LABEL).checked).toBe(false);
+    expect(inDialog(EMAIL_LABEL).checked).toBe(false);
+    expect(within(dialog).getByText('保存します（Discord への投稿もメールもしません）。')).toBeTruthy();
+    fireEvent.click(inDialog(DISCORD_LABEL));
     expect(within(dialog).getByText('Discord にお知らせします（メールは送りません）。')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存する' }));
-    expect(await screen.findByText('月表示')).toBeTruthy();
-    expect(patch.mock.calls[0][4]).toBe(false);
+    fireEvent.click(inDialog(EMAIL_LABEL));
+    expect(within(dialog).getByText('参加者には Google から変更のメールが届き、Discord にもお知らせします。')).toBeTruthy();
+    fireEvent.click(inDialog(DISCORD_LABEL));
+    expect(within(dialog).getByText('参加者には Google から変更のメールが届きます（Discord には投稿しません）。')).toBeTruthy();
   });
 
-  test('EditEventPage: 保存の確認でチェックありなら今の注記で sendEmail=true', async () => {
-    const { patch } = setup();
+  test('EditEventPage: チェックなしで保存すると Discord に投稿せず sendEmail=false', async () => {
+    const { patch, notify } = setup();
+    await editTimesAndMembers();
+    fireEvent.click(saveButton());
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存する' }));
+    expect(await screen.findByText('月表示')).toBeTruthy();
+    expect(patch.mock.calls[0][4]).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+    expect(flash()).toBeNull();
+  });
+
+  test('EditEventPage: Discord だけ入れて保存すると notify(updated)、メールは送らない', async () => {
+    const { patch, notify } = setup();
+    await editTimesAndMembers();
+    fireEvent.click(saveButton());
+    fireEvent.click(inDialog(DISCORD_LABEL));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存する' }));
+    expect(await screen.findByText('月表示')).toBeTruthy();
+    expect(patch.mock.calls[0][4]).toBe(false);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'updated' }));
+  });
+
+  test('EditEventPage: 保存の確認で Discord を入れてキャンセル → 開き直すとオフ', async () => {
+    setup();
+    await editTimesAndMembers();
+    fireEvent.click(saveButton());
+    fireEvent.click(inDialog(DISCORD_LABEL));
+    expect(inDialog(DISCORD_LABEL).checked).toBe(true);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'キャンセル' }));
+    fireEvent.click(saveButton());
+    expect(inDialog(DISCORD_LABEL).checked).toBe(false);
+  });
+
+  test('EditEventPage: 削除の確認で Discord はオフ。そのまま削除すると投稿しない', async () => {
+    const { del, notify } = setup('old');
+    fireEvent.click(await screen.findByRole('button', { name: '全員の予定から削除' }));
+    expect(inDialog(DISCORD_LABEL).checked).toBe(false);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '削除する' }));
+    expect(await screen.findByText('月表示')).toBeTruthy();
+    expect(del).toHaveBeenCalledWith('group-1', 'old', false);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  test('EditEventPage: 保存の確認でメールだけ入れると sendEmail=true で、Discord には投稿しない', async () => {
+    const { patch, notify } = setup();
     await editTimesAndMembers();
     fireEvent.click(saveButton());
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: EMAIL_LABEL }));
-    expect(within(dialog).getByText('参加者には Google から変更のメールが届き、Discord にもお知らせします。')).toBeTruthy();
+    expect(within(dialog).getByText('参加者には Google から変更のメールが届きます（Discord には投稿しません）。')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: '保存する' }));
     expect(await screen.findByText('月表示')).toBeTruthy();
     expect(patch.mock.calls[0][4]).toBe(true);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   test('EditEventPage: 削除の確認でチェックを入れてキャンセル → 開き直すとオフ。チェックして削除すると sendEmail=true', async () => {
@@ -289,7 +341,7 @@ describe('EditEventPage', () => {
   });
 
   test('error:auth のとき「もう一度ログイン」→ 成功後に同じ操作をやり直せる', async () => {
-    const { history, patch } = setup();
+    const { history, patch, notify } = setup();
     patch.mockRejectedValueOnce(new AuthExpiredError('Calendar API 401'));
     const signIn = vi
       .spyOn(auth, 'signIn')
@@ -297,6 +349,7 @@ describe('EditEventPage', () => {
     await editTimesAndMembers();
     fireEvent.click(saveButton());
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox', { name: EMAIL_LABEL }));
+    fireEvent.click(inDialog(DISCORD_LABEL));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存する' }));
     expect(await screen.findByText('ログインの有効期限が切れました')).toBeTruthy();
     // 入力は残っている（ログイン画面に移らない）
@@ -310,6 +363,7 @@ describe('EditEventPage', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
     expect(patch.mock.calls[1]).toEqual(patch.mock.calls[0]);
     expect(patch.mock.calls[1][4]).toBe(true); // 選んだメールの有無のままやり直す
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1)); // Discord の選択もそのまま
     expect(session()?.accessToken).toBe('tok2');
   });
 });
