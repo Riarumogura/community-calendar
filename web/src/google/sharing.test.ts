@@ -105,8 +105,20 @@ describe('Task3 acl sync / membership', () => {
       user('adm@x.com', 'reader'), user('mem@x.com', 'writer'), user('view@x.com', 'writer'), user('gone@x.com', 'reader'),
     ]);
     const r = await syncCommunityAcl(api, mkCfg(), 'me@x.com');
-    expect(ops).toEqual(['patch Adm@x.com writer', 'patch view@x.com reader', 'insert new@x.com reader', 'delete gone@x.com']);
+    expect(ops).toEqual(['patch adm@x.com writer', 'patch view@x.com reader', 'insert new@x.com reader', 'delete gone@x.com']);
     expect(r).toEqual({ changed: 4, failed: [] });
+  });
+
+  test('syncCommunityAcl / revokeShare: patch・delete は ACL 側のメール表記を使う', async () => {
+    const cfg = mkCfg();
+    cfg.removedMembers = [{ email: 'GONE@x.com', removedAt: '2026-11-01T00:00:00Z' } as never];
+    const { api, ops } = aclApi([user('adm@x.com', 'reader'), user('Gone@X.com', 'reader')]);
+    await syncCommunityAcl(api, cfg, 'me@x.com');
+    expect(ops).toContain('patch adm@x.com writer');
+    expect(ops).toContain('delete Gone@X.com');
+    const rv = { listAcl: vi.fn(async () => [user('Gone@X.com', 'reader')]), deleteAcl: vi.fn(async () => {}) };
+    await revokeShare(rv, ['a'], 'gone@x.com');
+    expect(rv.deleteAcl).toHaveBeenCalledWith('a', 'Gone@X.com');
   });
 
   test('syncCommunityAcl: default/group・対象外メール・自分・オーナーには触らない', async () => {
@@ -140,7 +152,7 @@ describe('Task3 acl sync / membership', () => {
     await revokeShare(api, ['a', 'b'], 'gone2@x.com');
     expect(api.deleteAcl).not.toHaveBeenCalled();
     await revokeShare(api, ['a', 'b'], 'gone@x.com');
-    expect(api.deleteAcl.mock.calls).toEqual([['a', 'gone@x.com'], ['b', 'gone@x.com']]);
+    expect(api.deleteAcl.mock.calls).toEqual([['a', 'Gone@x.com'], ['b', 'gone@x.com']]);
   });
 
   test('removeFromUpcomingEvents: 終わっていない・参加者の予定だけ。失敗は数える', async () => {

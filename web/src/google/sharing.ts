@@ -76,8 +76,8 @@ export async function syncCommunityAcl(
     if (!skip.has(lc(e)) && !targets.has(lc(e))) targets.set(lc(e), e);
   }
   const acl = await api.listAcl(c.communityCalendarId);
-  const current = new Map<string, string>();
-  for (const a of acl) if (a.scope.type === 'user' && a.scope.value) current.set(lc(a.scope.value), a.role);
+  const current = new Map<string, { role: string; email: string }>();
+  for (const a of acl) if (a.scope.type === 'user' && a.scope.value) current.set(lc(a.scope.value), { role: a.role, email: a.scope.value });
 
   let changed = 0;
   const failed: string[] = [];
@@ -88,10 +88,10 @@ export async function syncCommunityAcl(
         const want = aclRoleFor(c, email);
         if (!want) continue;
         if (have === undefined) await api.insertAcl(c.communityCalendarId, email, want);
-        else if (have !== want) await api.patchAcl(c.communityCalendarId, email, want);
+        else if (have.role !== want) await api.patchAcl(c.communityCalendarId, have.email, want);
         else continue;
       } else if (have !== undefined) {
-        await api.deleteAcl(c.communityCalendarId, email);
+        await api.deleteAcl(c.communityCalendarId, have.email);
       } else continue;
       changed += 1;
     } catch {
@@ -127,7 +127,10 @@ export async function revokeShare(
 ): Promise<void> {
   const key = lc(email);
   for (const id of myCalendarIds) {
-    if (isReaderOf(await api.listAcl(id), key)) await api.deleteAcl(id, email);
+    const hit = (await api.listAcl(id)).find(
+      (a) => a.scope.type === 'user' && a.scope.value && lc(a.scope.value) === key && a.role === 'reader',
+    );
+    if (hit) await api.deleteAcl(id, hit.scope.value!);
   }
 }
 
