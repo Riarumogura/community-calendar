@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, type RouteSectionProps } from '@solidjs/ro
 import { env } from './env';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
+import { canSyncAcl } from '@community-calendar/shared';
 import { ensureSharing } from './google/sharing';
 import { loadConfigWithCache } from './relay/configCache';
 import {
@@ -23,6 +24,7 @@ import {
   setFromCache,
   setSession,
 } from './state/session';
+import { resetAclSync, runAclSync } from './state/aclSync';
 import { resetMonth } from './state/monthData';
 import DayPage from './ui/day/DayPage';
 import EditEventPage from './ui/event/EditEventPage';
@@ -97,7 +99,10 @@ function Gate(props: RouteSectionProps) {
   // ログアウト・アカウント切り替えで前の人の月の予定を残さない
   createEffect(
     on(session, (s) => {
-      if (!s) resetMonth();
+      if (!s) {
+        resetMonth();
+        resetAclSync();
+      }
     }),
   );
 
@@ -108,6 +113,7 @@ function Gate(props: RouteSectionProps) {
     const c = config();
     if (phase() !== 'idle' || route() !== 'home' || !s || !c || sharedFor === s) return;
     sharedFor = s;
+    if (canSyncAcl(c, s.email)) void runAclSync(c, s.email);
     const email = s.email.toLowerCase();
     const mine = c.members.find((m) => m.email.toLowerCase() === email);
     const others = c.members.filter((m) => m.email.toLowerCase() !== email).map((m) => m.email);

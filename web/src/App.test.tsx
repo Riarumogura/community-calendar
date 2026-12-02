@@ -5,7 +5,10 @@ import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
 import { RelayUnreachableError } from './relay/client';
 import { auth, calendarApi, clearSession, decideRoute, relay, setForceAccountSelect } from './state/session';
+import { runAclSync } from './state/aclSync';
 import App from './App';
+
+vi.mock('./state/aclSync', () => ({ runAclSync: vi.fn(async () => {}), resetAclSync: vi.fn(), aclSyncState: () => ({ status: 'idle', failed: [] }) }));
 
 const me: Session = {
   accessToken: 'tok',
@@ -188,6 +191,14 @@ describe('App', () => {
     expect(calendarApi.listEvents).toHaveBeenCalledWith('b@example.com', expect.any(Date), expect.any(Date));
     await waitFor(() => expect(calendarApi.insertAcl).toHaveBeenCalledWith('me@example.com', 'b@example.com', 'reader'));
     expect(calendarApi.listAcl).toHaveBeenCalledWith('me@example.com');
+  });
+
+  test('home に着いたらオーナーは runAclSync を1回だけ呼ぶ', async () => {
+    vi.mocked(runAclSync).mockClear();
+    await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
+    await screen.findByRole('list', { name: '色の凡例' });
+    await waitFor(() => expect(runAclSync).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runAclSync).mock.calls[0][1]).toBe('me@example.com');
   });
 
   test('トークン切れ（AuthExpiredError）ならログイン画面に戻して再ログインを促す', async () => {

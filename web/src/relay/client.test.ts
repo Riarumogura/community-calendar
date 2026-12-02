@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
-import type { CommunityConfig, NotifyPayload } from '@community-calendar/shared';
+import { normalizeConfig, type CommunityConfig, type NotifyPayload } from '@community-calendar/shared';
 import { AuthExpiredError } from '../google/calendar';
-import { createRelayClient, RelayUnreachableError } from './client';
+import { createRelayClient, RelayError, RelayUnreachableError } from './client';
 import { loadConfigWithCache } from './configCache';
 
 const cfg: CommunityConfig = {
@@ -37,7 +37,7 @@ describe('createRelayClient', () => {
       .mockResolvedValueOnce(res(404, { error: 'not_found' }))
       .mockResolvedValueOnce(res(403, { error: 'forbidden' }));
     const c = mk(f, 'https://relay.example.com/');
-    expect(await c.getConfig()).toEqual({ status: 'ok', config: cfg });
+    expect(await c.getConfig()).toEqual({ status: 'ok', config: normalizeConfig(cfg) });
     expect(await c.getConfig()).toEqual({ status: 'none' });
     expect(await c.getConfig()).toEqual({ status: 'forbidden' });
     const [url, init] = f.mock.calls[0];
@@ -79,7 +79,7 @@ describe('createRelayClient', () => {
     expect(init.headers.Authorization).toBe('Bearer tok');
     expect(init.headers['Content-Type']).toBe('application/json');
     expect(JSON.parse(init.body)).toEqual({ name: 'X' });
-    expect(out).toEqual(cfg);
+    expect(out).toEqual(normalizeConfig(cfg));
   });
 
   test('notify: 204 → true', async () => {
@@ -132,5 +132,44 @@ describe('loadConfigWithCache', () => {
   test('AuthExpiredError は控えがあっても投げ直す', async () => {
     const c = clientOf(async () => { throw new AuthExpiredError('x'); });
     await expect(loadConfigWithCache(c, memStorage({ [KEY]: JSON.stringify(cfg) }))).rejects.toBeInstanceOf(AuthExpiredError);
+  });
+
+  test('patchSettings/addMember/setRole/removeMember: メソッド・パス・body、結果は normalize 済み', async () => {
+    const f = vi.fn().mockImplementation(async () => res(200, cfg));
+    const c = mk(f);
+    const r = await c.patchSettings({ membersCanCreate: false });
+    expect(r.settings).toBeDefined();
+    await c.addMember('a+b@example.com', 'admin');
+    await c.setRole('a+b@example.com', 'member');
+    await c.removeMember('a+b@example.com');
+    const calls = f.mock.calls.map(([u, i]) => [u, i.method, i.body]);
+    expect(calls).toEqual([
+      ['https://relay.example.com/config/settings', 'PATCH', JSON.stringify({ membersCanCreate: false })],
+      ['https://relay.example.com/config/members', 'POST', JSON.stringify({ email: 'a+b@example.com', role: 'admin' })],
+      ['https://relay.example.com/config/members/a%2Bb%40example.com', 'PATCH', JSON.stringify({ role: 'member' })],
+      ['https://relay.example.com/config/members/a%2Bb%40example.com', 'DELETE', undefined],
+    ]);
+  });
+
+  test('getConfig と patchMe の結果も normalize される', async () => {
+    const f = vi.fn().mockImplementation(async () => res(200, cfg));
+    const c = mk(f);
+    const g = await c.getConfig();
+    expect(g.status === 'ok' && g.config.settings).toBeDefined();
+    expect((await c.patchMe({ name: 'x' })).settings).toBeDefined();
+  });
+
+  test('403/409/400 は RelayError（status と code を持つ）', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(res(403, { error: 'forbidden' }))
+      .mockResolvedValueOnce(res(409, { error: 'exists' }))
+      .mockResolvedValueOnce(res(400, { error: 'limit_reached' }));
+    const c = mk(f);
+    await expect(c.removeMember('a@example.com')).rejects.toMatchObject({ status: 403, code: 'forbidden' });
+    const e = await c.addMember('a@example.com', 'member').catch((x) => x);
+    expect(e).toBeInstanceOf(RelayError);
+    expect(e.status).toBe(409);
+    expect(e.message).toMatch(/409/);
+    await expect(c.addMember('a@example.com', 'member')).rejects.toMatchObject({ status: 400, code: 'limit_reached' });
   });
 });
