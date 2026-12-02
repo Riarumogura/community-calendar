@@ -42,7 +42,9 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
   const [pending, setPending] = createSignal<Pending | null>(null);
   const [added, setAdded] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
-  const [leftover, setLeftover] = createSignal<{ email: string; failed: number } | null>(null);
+  // 外しきれていない人ごとの通知。failed が null のときは件数が分からない
+  type Leftover = { email: string; name: string; failed: number | null };
+  const [leftovers, setLeftovers] = createSignal<Leftover[]>([]);
   let urlEl: HTMLElement | undefined;
 
   const me = () => session()?.email ?? '';
@@ -131,28 +133,33 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
     void applyRole(m.email, next, el, saved);
   }
 
-  async function purge(target: string) {
-    let failed: number;
-    try {
-      const c = config()!;
-      failed = (await removeFromUpcomingEvents(calendarApi, c.communityCalendarId, target, me(), new Date())).failed;
-    } catch (e) {
-      if (e instanceof AuthExpiredError) return props.onAuthExpired();
-      failed = Math.max(1, leftover()?.failed ?? 1); // 失敗した件数は分からないので、すべて失敗として再試行を残す
-    }
-    setLeftover(failed > 0 ? { email: target, failed } : null);
+  function setLeftover(entry: Leftover, done: boolean) {
+    setLeftovers((l) => {
+      const rest = l.filter((x) => x.email !== entry.email);
+      return done ? rest : l.some((x) => x.email === entry.email) ? l.map((x) => (x.email === entry.email ? entry : x)) : [...l, entry];
+    });
   }
 
-  async function remove(target: string) {
+  async function purge(target: string, name: string) {
+    try {
+      const c = config()!;
+      const { failed } = await removeFromUpcomingEvents(calendarApi, c.communityCalendarId, target, me(), new Date());
+      setLeftover({ email: target, name, failed }, failed === 0);
+    } catch (e) {
+      setLeftover({ email: target, name, failed: null }, false); // 件数は分からない
+      if (e instanceof AuthExpiredError) props.onAuthExpired();
+    }
+  }
+
+  async function remove(target: string, name: string) {
     if (busy() || !manage()) return;
     setBusy(true);
     setError(null);
-    setLeftover(null);
     try {
       const result = await relay.removeMember(target);
       setConfig(result);
       void runAclSync(result, me());
-      await purge(target);
+      await purge(target, name);
     } catch (e) {
       fail(e, '外せませんでした。もう一度お試しください');
     } finally {
@@ -160,12 +167,11 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
     }
   }
 
-  async function retry() {
-    const l = leftover();
-    if (busy() || !l) return;
+  async function retry(l: Leftover) {
+    if (busy()) return;
     setBusy(true);
     try {
-      await purge(l.email);
+      await purge(l.email, l.name);
     } finally {
       setBusy(false);
     }
@@ -176,7 +182,7 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
     setPending(null);
     if (!p) return;
     if (p.kind === 'viewer') void applyRole(p.email, 'viewer', p.el, p.role);
-    else void remove(p.email);
+    else void remove(p.email, p.name);
   }
   function cancel() {
     const p = pending();
@@ -255,14 +261,14 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
         </Show>
       </Show>
       <Show when={error()}>{(msg) => <p class="error" role="alert">{msg()}</p>}</Show>
-      <Show when={leftover()}>
+      <For each={leftovers()}>
         {(l) => (
           <p class="error" role="alert">
-            {l().failed}件の予定から外せませんでした{' '}
-            <button type="button" disabled={busy()} onClick={() => void retry()}>もう一度試す</button>
+            {l.name || l.email}さん: {l.failed === null ? '外せなかった予定があります' : `${l.failed}件の予定から外せませんでした`}{' '}
+            <button type="button" disabled={busy()} onClick={() => void retry(l)}>もう一度試す</button>
           </p>
         )}
-      </Show>
+      </For>
       <Show when={pending()}>
         {(p) => (
           <Show

@@ -228,14 +228,74 @@ describe('MembersSection', () => {
     vi.mocked(removeFromUpcomingEvents).mockResolvedValueOnce({ updated: 1, failed: 2 });
     fireEvent.click(within(row('一般')).getByRole('button', { name: '外す' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '外す' }));
-    expect(await screen.findByText('2件の予定から外せませんでした')).toBeTruthy();
+    expect(await screen.findByText('一般さん: 2件の予定から外せませんでした')).toBeTruthy();
     vi.mocked(removeFromUpcomingEvents).mockRejectedValueOnce(new Error('net'));
     fireEvent.click(screen.getByRole('button', { name: 'もう一度試す' }));
     await waitFor(() => expect(removeFromUpcomingEvents).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText(/件の予定から外せませんでした/)).toBeTruthy();
+    expect(await screen.findByText('一般さん: 外せなかった予定があります')).toBeTruthy();
     vi.mocked(removeFromUpcomingEvents).mockResolvedValueOnce({ updated: 3, failed: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'もう一度試す' }));
-    await waitFor(() => expect(screen.queryByText(/件の予定から外せませんでした/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/一般さん: /)).toBeNull());
+  });
+});
+
+describe('外せなかった予定の通知は人ごとに残る', () => {
+  const two: CommunityConfig = {
+    ...config,
+    limits: { maxMembers: 8 },
+    members: [...config.members, { email: 'b@example.com', name: '二人目', color: '#222', calendarIds: [], role: 'member' }],
+  };
+  const without = (c: CommunityConfig, e: string) => ({ ...c, members: c.members.filter((m) => m.email !== e) });
+  async function removeRow(name: string, result: CommunityConfig) {
+    vi.spyOn(relay, 'removeMember').mockResolvedValueOnce(result);
+    fireEvent.click(within(row(name)).getByRole('button', { name: '外す' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '外す' }));
+  }
+
+  test('Aの失敗が残ったままBを外しても、Aの通知と［もう一度試す］は消えない', async () => {
+    setup('me@example.com', two);
+    vi.mocked(removeFromUpcomingEvents).mockResolvedValueOnce({ updated: 0, failed: 2 });
+    await removeRow('一般', without(two, 'mem@example.com'));
+    await screen.findByText('一般さん: 2件の予定から外せませんでした');
+    vi.mocked(removeFromUpcomingEvents).mockResolvedValueOnce({ updated: 1, failed: 0 });
+    await removeRow('二人目', without(without(two, 'mem@example.com'), 'b@example.com'));
+    await waitFor(() => expect(removeFromUpcomingEvents).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('一般さん: 2件の予定から外せませんでした')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'もう一度試す' })).toBeTruthy();
+  });
+
+  test('2人とも失敗すると通知が2つ。Aだけ再試行するとAの通知だけ消える', async () => {
+    setup('me@example.com', two);
+    vi.mocked(removeFromUpcomingEvents).mockResolvedValueOnce({ updated: 0, failed: 2 }).mockResolvedValueOnce({ updated: 0, failed: 1 });
+    await removeRow('一般', without(two, 'mem@example.com'));
+    await screen.findByText('一般さん: 2件の予定から外せませんでした');
+    await removeRow('二人目', without(without(two, 'mem@example.com'), 'b@example.com'));
+    await screen.findByText('二人目さん: 1件の予定から外せませんでした');
+    expect(screen.getAllByRole('button', { name: 'もう一度試す' })).toHaveLength(2);
+    vi.mocked(removeFromUpcomingEvents).mockClear();
+    vi.mocked(removeFromUpcomingEvents).mockResolvedValueOnce({ updated: 2, failed: 0 });
+    fireEvent.click(within(screen.getByText(/一般さん: /).closest('p') as HTMLElement).getByRole('button', { name: 'もう一度試す' }));
+    await waitFor(() => expect(screen.queryByText(/一般さん: /)).toBeNull());
+    expect(removeFromUpcomingEvents).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(removeFromUpcomingEvents).mock.calls[0][2]).toBe('mem@example.com');
+    expect(screen.getByText('二人目さん: 1件の予定から外せませんでした')).toBeTruthy();
+  });
+
+  test('purge が一般エラーなら、件数なしの通知と［もう一度試す］', async () => {
+    setup('me@example.com', two);
+    vi.mocked(removeFromUpcomingEvents).mockRejectedValueOnce(new Error('net'));
+    await removeRow('一般', without(two, 'mem@example.com'));
+    expect(await screen.findByText('一般さん: 外せなかった予定があります')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'もう一度試す' })).toBeTruthy();
+  });
+
+  test('purge が認証切れなら onAuthExpired を呼び、件数なしの通知と［もう一度試す］も残る', async () => {
+    const { onAuthExpired } = setup('me@example.com', two);
+    vi.mocked(removeFromUpcomingEvents).mockRejectedValueOnce(new AuthExpiredError());
+    await removeRow('一般', without(two, 'mem@example.com'));
+    await waitFor(() => expect(onAuthExpired).toHaveBeenCalled());
+    expect(await screen.findByText('一般さん: 外せなかった予定があります')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'もう一度試す' })).toBeTruthy();
   });
 });
 
