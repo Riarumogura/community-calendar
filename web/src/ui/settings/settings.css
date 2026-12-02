@@ -1,0 +1,56 @@
+/* 設定画面 */
+.settings {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 8px 16px 32px;
+}
+
+.settings__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.settings__head h1 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.settings__section {
+  margin-bottom: 24px;
+}
+
+.settings__section h2 {
+  font-size: 1.05rem;
+}
+
+.settings__section h3 {
+  font-size: 0.95rem;
+  margin: 16px 0 4px;
+}
+
+.settings__section input[type='text'] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+
+.settings__radios {
+  border: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+
+.settings__radios legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.settings__note {
+  font-size: 13px;
+  color: #666666;
+}

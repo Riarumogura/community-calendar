@@ -54,6 +54,9 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
             </span>
           </Show>
           <ReloadButton onClick={() => void m.reload()} busy={m.loading()} />
+          <button type="button" class="month__nav" aria-label="設定" title="設定" onClick={() => navigate('/settings')}>
+            ⚙
+          </button>
         </div>
       </header>
       <Show when={flash()}>

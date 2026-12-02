@@ -32,6 +32,7 @@ import NewEventPage from './ui/event/NewEventPage';
 import MonthPage from './ui/month/MonthPage';
 import CreateCommunity from './ui/setup/CreateCommunity';
 import Join from './ui/setup/Join';
+import SettingsPage from './ui/settings/SettingsPage';
 import SignIn from './ui/setup/SignIn';
 
 const EXPIRED_MESSAGE = 'ログインの有効期限が切れました。もう一度ログインしてください';
@@ -41,6 +42,10 @@ const ExpireContext = createContext<() => void>(() => {});
 
 function Home() {
   return <MonthPage onAuthExpired={useContext(ExpireContext)} />;
+}
+
+function Settings() {
+  return <SettingsPage onAuthExpired={useContext(ExpireContext)} />;
 }
 
 function Day() {
@@ -200,6 +205,7 @@ export default function App() {
     <HashRouter root={Gate}>
       <Route path="/" component={Home} />
       <Route path="/day/:date" component={Day} />
+      <Route path="/settings" component={Settings} />
       <Route path="/event/new" component={NewEventPage} />
       <Route path="/event/:id" component={EditEventPage} />
       <Route path="*404" component={() => <Navigate href="/" />} />
