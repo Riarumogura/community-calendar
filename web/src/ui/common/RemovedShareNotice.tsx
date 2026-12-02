@@ -2,7 +2,7 @@ import { createSignal, For } from 'solid-js';
 import { normalizeConfig } from '@community-calendar/shared';
 import { AuthExpiredError } from '../../google/calendar';
 import { revokeShare } from '../../google/sharing';
-import { pendingRemoved, recordAnswer, setPendingRemoved } from '../../state/removedShare';
+import { pendingOwner, pendingRemoved, recordAnswer, setPendingRemoved } from '../../state/removedShare';
 import { calendarApi, config, safeStorage, session } from '../../state/session';
 
 /** 外された人に自分のカレンダーを共有したままか聞く（1人ずつ） */
@@ -18,6 +18,11 @@ function Notice(props: { email: string; onAuthExpired: () => void }) {
   async function revoke() {
     const c = config();
     if (!c) return;
+    // 調べたときと別のアカウントになっていたら、その人のカレンダーからは外さない
+    if (me().toLowerCase() !== pendingOwner()) {
+      setPendingRemoved((l) => l.filter((e) => e !== props.email));
+      return;
+    }
     const norm = normalizeConfig(c);
     // 聞いている間に再び追加されていたら外さない
     if (norm.members.some((m) => m.email.toLowerCase() === props.email)) {
@@ -40,7 +45,6 @@ function Notice(props: { email: string; onAuthExpired: () => void }) {
   return (
     <div class="notice" role="group">
       <p>{props.email} さんがコミュニティから外れました。あなたのカレンダーの共有も外しますか？</p>
-      <p class="hint">この人がメンバーに共有しているカレンダーは、本人が Google カレンダーで共有をやめるまで残ります</p>
       {failed() && (
         <p class="error" role="alert">
           共有を外せませんでした。もう一度お試しください

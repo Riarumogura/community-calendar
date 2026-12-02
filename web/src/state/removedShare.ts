@@ -7,6 +7,11 @@ const lc = (s: string) => s.toLowerCase();
 
 /** まだ答えていない「外された人」のメール（小文字）。共有を外すか聞く対象 */
 export const [pendingRemoved, setPendingRemoved] = createSignal<string[]>([]);
+/** pendingRemoved を調べたときのログイン中アカウント（小文字）。別の人のカレンダーから外さないための照合用 */
+export const [pendingOwner, setPendingOwner] = createSignal('');
+
+/** 調べを始めるたび・リセットのたびに進める。古い調べの結果を捨てるため */
+let generation = 0;
 
 type Store = Record<string, string[]>;
 
@@ -43,6 +48,9 @@ export async function loadRemovedShare(
   me: string,
   storage: Storage | undefined,
 ): Promise<void> {
+  const gen = ++generation;
+  setPendingRemoved([]);
+  setPendingOwner('');
   const norm = normalizeConfig(config);
   const current = new Set(norm.members.map((m) => lc(m.email)));
   const answered = new Set(readAnswered(storage, me));
@@ -51,12 +59,17 @@ export async function loadRemovedShare(
   if (!candidates.length || !mine.length) return;
   try {
     const found = await listSharedToRemoved(api, mine, candidates);
+    if (gen !== generation) return;
+    setPendingOwner(lc(me));
     setPendingRemoved(found);
   } catch (e) {
+    if (gen !== generation) return;
     console.warn('listSharedToRemoved failed', e);
   }
 }
 
 export function resetRemovedShare(): void {
+  generation += 1;
+  setPendingOwner('');
   setPendingRemoved([]);
 }

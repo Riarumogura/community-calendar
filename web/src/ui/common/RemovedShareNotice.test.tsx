@@ -117,3 +117,72 @@ test('listAcl の失敗は警告だけで何も出さない', async () => {
   expect(screen.queryByRole('button', { name: '外す' })).toBeNull();
   expect(warn).toHaveBeenCalled();
 });
+
+const sessionFor = (email: string) =>
+  setSession({ accessToken: 'tok', expiresAt: Date.now() + 3_600_000, email, name: email });
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+test('ログアウト中に listAcl が返っても確認は出ない', async () => {
+  const d = deferred<never>();
+  vi.mocked(calendarApi.listAcl).mockReturnValue(d.promise);
+  const p = load();
+  show();
+  resetRemovedShare();
+  d.resolve(sharedAcl as never);
+  await p;
+  expect(screen.queryByText(msg)).toBeNull();
+});
+
+test('Aの調べが途中でログアウトし、候補の無いBが入っても、Aの確認は出ない', async () => {
+  const d = deferred<never>();
+  vi.mocked(calendarApi.listAcl).mockReturnValue(d.promise);
+  const p = load();
+  show();
+  resetRemovedShare();
+  await loadRemovedShare(calendarApi, { ...config, removedMembers: [] }, 'b@example.com', localStorage);
+  d.resolve(sharedAcl as never);
+  await p;
+  expect(screen.queryByText(msg)).toBeNull();
+});
+
+test('Aのために調べた確認は、セッションがBに替わったら［外す］で revoke せず消える', async () => {
+  await load();
+  show();
+  sessionFor('b@example.com');
+  fireEvent.click(screen.getByRole('button', { name: '外す' }));
+  await waitFor(() => expect(screen.queryByText(msg)).toBeNull());
+  expect(calendarApi.deleteAcl).not.toHaveBeenCalled();
+});
+
+test('現在のメンバー（再追加済み）には reader で共有していても聞かない', async () => {
+  vi.mocked(calendarApi.listAcl).mockResolvedValue([
+    { id: 'b', role: 'reader', scope: { type: 'user', value: 'b@example.com' } },
+  ] as never);
+  await load();
+  show();
+  expect(screen.queryByRole('button', { name: '外す' })).toBeNull();
+});
+
+test('確認を出したあとで再追加されたら、［外す］は revoke せず消える', async () => {
+  await load();
+  show();
+  setConfig({
+    ...config,
+    members: [...config.members, { email: 'a@example.com', name: 'a', color: '#000', calendarIds: ['a@example.com'] }],
+  });
+  fireEvent.click(screen.getByRole('button', { name: '外す' }));
+  await waitFor(() => expect(screen.queryByText(msg)).toBeNull());
+  expect(calendarApi.deleteAcl).not.toHaveBeenCalled();
+  expect(localStorage.getItem(KEY)).toBeNull();
+});
+
+test('注記は出さない（確認の文と［外す］［残す］だけ）', async () => {
+  await load();
+  show();
+  expect(screen.queryByText(/本人が Google カレンダーで共有をやめるまで/)).toBeNull();
+});
