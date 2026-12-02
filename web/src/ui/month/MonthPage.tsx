@@ -7,6 +7,7 @@ import { AuthExpiredError } from '../../google/calendar';
 import { flash, setFlash } from '../../state/flash';
 import { highlightedDate, setHighlightedDate, useMonth } from '../../state/monthData';
 import { config, session } from '../../state/session';
+import RemovedShareNotices from '../common/RemovedShareNotice';
 import Legend from '../common/Legend';
 import ReloadButton from '../common/ReloadButton';
 import DayCell from './DayCell';
@@ -59,6 +60,7 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
           </button>
         </div>
       </header>
+      <RemovedShareNotices onAuthExpired={props.onAuthExpired} />
       <Show when={flash()}>
         {(f) => (
           <p class="error" role="status">

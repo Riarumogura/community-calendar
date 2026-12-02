@@ -218,6 +218,26 @@ describe('App', () => {
     expect(runAclSync).toHaveBeenCalledTimes(1);
   });
 
+  test('外された人に reader で共有していれば、月表示の上に確認を出す。控えの設定のときは調べない', async () => {
+    const withRemoved = () => ({
+      ...makeConfig(['me@example.com']),
+      removedMembers: [{ email: 'gone@example.com', removedAt: '2026-11-01T00:00:00.000Z' }],
+    });
+    vi.mocked(calendarApi.listAcl).mockResolvedValue([
+      { id: 'g', role: 'reader', scope: { type: 'user', value: 'gone@example.com' } },
+    ] as never);
+    localStorage.setItem('cc.config.v1', JSON.stringify(withRemoved()));
+    await signInWith(async () => {
+      throw new RelayUnreachableError('relay unreachable');
+    });
+    await screen.findByRole('list', { name: '色の凡例' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('button', { name: '外す' })).toBeNull();
+    setConfig(withRemoved());
+    setFromCache(false);
+    expect(await screen.findByText(/gone@example.com さんがコミュニティから外れました/)).toBeTruthy();
+  });
+
   test('トークン切れ（AuthExpiredError）ならログイン画面に戻して再ログインを促す', async () => {
     await signInWith(async () => {
       throw new AuthExpiredError('GET /config failed: 401');

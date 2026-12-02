@@ -25,6 +25,7 @@ import {
   setSession,
 } from './state/session';
 import { resetAclSync, runAclSync } from './state/aclSync';
+import { loadRemovedShare, resetRemovedShare } from './state/removedShare';
 import { resetMonth } from './state/monthData';
 import DayPage from './ui/day/DayPage';
 import EditEventPage from './ui/event/EditEventPage';
@@ -107,6 +108,7 @@ function Gate(props: RouteSectionProps) {
       if (!s) {
         resetMonth();
         resetAclSync();
+        resetRemovedShare();
       }
     }),
   );
@@ -134,6 +136,16 @@ function Gate(props: RouteSectionProps) {
     if (phase() !== 'idle' || route() !== 'home' || !s || !c || fromCache() || aclFor === s) return;
     aclFor = s;
     if (canSyncAcl(c, s.email)) void runAclSync(c, s.email);
+  });
+
+  // 新しい設定のときだけ（ログインごとに1回）、外された人への共有を続けるか聞く対象を調べる
+  let removedFor: Session | null = null;
+  createEffect(() => {
+    const s = session();
+    const c = config();
+    if (phase() !== 'idle' || route() !== 'home' || !s || !c || fromCache() || removedFor === s) return;
+    removedFor = s;
+    void loadRemovedShare(calendarApi, c, s.email, safeStorage());
   });
 
   return (
