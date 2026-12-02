@@ -167,7 +167,7 @@ export function buildApp(deps: Deps) {
     r.patch<{ Body: Partial<CommunitySettings> }>('/config/settings', { schema: { body: settingsPatchSchema } }, async (req, reply) => {
       const st = { v: 'ok' as Outcome };
       const next = await store.update((c) => {
-        if (!c) { st.v = 'no_config'; return null; }
+        if (!c) { st.v = isOwner(req.email) ? 'no_config' : 'forbidden'; return null; }
         if (!can(c, req.email, 'changeSettings')) { st.v = 'forbidden'; return null; }
         return { ...c, settings: { ...normalizeConfig(c).settings, ...req.body } };
       });
@@ -180,7 +180,7 @@ export function buildApp(deps: Deps) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply.code(400).send({ error: 'invalid_email' });
       const st = { v: 'ok' as Outcome };
       const next = await store.update((c) => {
-        if (!c) { st.v = 'no_config'; return null; }
+        if (!c) { st.v = isOwner(req.email) ? 'no_config' : 'forbidden'; return null; }
         if (!can(c, req.email, 'manageMembers') || (req.body.role === 'admin' && !can(c, req.email, 'manageAdmins'))) { st.v = 'forbidden'; return null; }
         if (same(c.ownerEmail, email) || findMember(c, email)) { st.v = 'exists'; return null; }
         if (c.members.length >= normalizeConfig(c).limits.maxMembers) { st.v = 'limit_reached'; return null; }
@@ -199,7 +199,8 @@ export function buildApp(deps: Deps) {
     r.patch<{ Params: { email: string }; Body: { role: Role } }>('/config/members/:email', { schema: { body: setRoleSchema } }, async (req, reply) => {
       const st = { v: 'ok' as Outcome };
       const next = await store.update((c) => {
-        if (!c) { st.v = 'no_config'; return null; }
+        if (!c) { st.v = isOwner(req.email) ? 'no_config' : 'forbidden'; return null; }
+        if (!can(c, req.email, 'manageMembers')) { st.v = 'forbidden'; return null; }
         if (!findMember(c, req.params.email)) { st.v = 'not_found'; return null; }
         if (!canSetRole(c, req.email, req.params.email, req.body.role)) { st.v = 'forbidden'; return null; }
         return { ...c, members: c.members.map((m) => (same(m.email, req.params.email) ? { ...m, role: req.body.role } : m)) };
@@ -211,7 +212,8 @@ export function buildApp(deps: Deps) {
     r.delete<{ Params: { email: string } }>('/config/members/:email', async (req, reply) => {
       const st = { v: 'ok' as Outcome };
       const next = await store.update((c) => {
-        if (!c) { st.v = 'no_config'; return null; }
+        if (!c) { st.v = isOwner(req.email) ? 'no_config' : 'forbidden'; return null; }
+        if (!can(c, req.email, 'manageMembers')) { st.v = 'forbidden'; return null; }
         const target = findMember(c, req.params.email);
         if (!target) { st.v = 'not_found'; return null; }
         if (!canRemove(c, req.email, req.params.email)) { st.v = 'forbidden'; return null; }

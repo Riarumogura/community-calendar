@@ -1,5 +1,5 @@
-import { MEMBER_COLORS } from './types';
-import type { CommunityConfig, CommunitySettings, Member, RemovedMember, Role } from './types';
+import { MEMBER_COLORS } from './types.js';
+import type { CommunityConfig, CommunitySettings, Member, RemovedMember, Role } from './types.js';
 
 export const DEFAULT_SETTINGS: CommunitySettings = { membersCanCreate: true, membersCanEditOthers: false };
 export const DEFAULT_MAX_MEMBERS = 4;

@@ -334,3 +334,27 @@ test('CORS は DELETE を許可する', async () => {
   const r = await setup2(roleCfg()).app.inject({ method: 'OPTIONS', url: '/config/members/b', headers: { origin: ORIGIN, 'access-control-request-method': 'DELETE' } });
   expect(r.headers['access-control-allow-methods']).toContain('DELETE');
 });
+
+test('部外者・権限の無い人は、対象の有無や設定の有無に関わらず 403（存在を漏らさない）', async () => {
+  const s = setup2(roleCfg());
+  for (const who of ['out', 'b', 'v']) {
+    expect((await call(s, 'PATCH', '/config/settings', who, { membersCanCreate: false })).statusCode).toBe(403);
+    expect((await call(s, 'POST', '/config/members', who, { email: 'n@example.com', role: 'member' })).statusCode).toBe(403);
+    for (const t of ['v@example.com', 'nobody@example.com']) {
+      expect((await call(s, 'PATCH', `/config/members/${t}`, who, { role: 'member' })).statusCode).toBe(403);
+      expect((await call(s, 'DELETE', `/config/members/${t}`, who)).statusCode).toBe(403);
+    }
+  }
+  expect((await call(s, 'PATCH', '/config/members/nobody@example.com', 'adm', { role: 'member' })).statusCode).toBe(404);
+  expect((await call(s, 'DELETE', '/config/members/nobody@example.com', 'adm')).statusCode).toBe(404);
+  // 設定が無いとき: オーナーだけ 404、他は 403
+  const n = setup2(null);
+  expect((await call(n, 'PATCH', '/config/settings', 'owner', {})).statusCode).toBe(404);
+  for (const who of ['out', 'b']) {
+    expect((await call(n, 'PATCH', '/config/settings', who, {})).statusCode).toBe(403);
+    expect((await call(n, 'POST', '/config/members', who, { email: 'n@example.com', role: 'member' })).statusCode).toBe(403);
+    expect((await call(n, 'PATCH', '/config/members/x@example.com', who, { role: 'member' })).statusCode).toBe(403);
+    expect((await call(n, 'DELETE', '/config/members/x@example.com', who)).statusCode).toBe(403);
+  }
+  expect((await call(n, 'DELETE', '/config/members/x@example.com', 'owner')).statusCode).toBe(404);
+});

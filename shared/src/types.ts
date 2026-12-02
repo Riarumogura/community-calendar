@@ -14,4 +14,4 @@ export type NotifyPayload =
   | { kind: 'deleted'; event: GroupEventSummary };
 export const MEMBER_COLORS = ['#4f7cff', '#2fb67c', '#f2994a', '#c45ad8'] as const;
 export const GROUP_COLOR = '#e5484d';
-export * from './permissions';
+export * from './permissions.js';
