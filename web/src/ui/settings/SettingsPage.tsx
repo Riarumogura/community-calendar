@@ -2,6 +2,8 @@ import { Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { config } from '../../state/session';
 import CommunitySettings from './CommunitySettings';
+import AclStatus from './AclStatus';
+import MembersSection from './MembersSection';
 import MySettings from './MySettings';
 import './settings.css';
 
@@ -17,9 +19,10 @@ export default function SettingsPage(props: { onAuthExpired: () => void }) {
         <h1>設定</h1>
       </header>
       <Show when={config()}>
+        <AclStatus />
         <MySettings onAuthExpired={props.onAuthExpired} />
         <CommunitySettings onAuthExpired={props.onAuthExpired} />
-        {/* Task 7: ここの下に「メンバー」の節を足す */}
+        <MembersSection onAuthExpired={props.onAuthExpired} />
       </Show>
     </main>
   );

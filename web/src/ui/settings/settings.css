@@ -54,3 +54,11 @@
   font-size: 13px;
   color: #666666;
 }
+
+.members { list-style: none; margin: 0 0 12px; padding: 0; }
+.members__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid #eee; }
+.members__name { font-weight: 600; }
+.members__email { color: #666; font-size: 0.85rem; flex: 1 1 100%; }
+.members__add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.members__add label { display: flex; flex-direction: column; font-size: 0.85rem; }
+.members__added { margin-top: 8px; }
