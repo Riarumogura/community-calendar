@@ -366,4 +366,39 @@ describe('EditEventPage', () => {
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1)); // Discord の選択もそのまま
     expect(session()?.accessToken).toBe('tok2');
   });
+
+  const asMember = (settings: { membersCanCreate: boolean; membersCanEditOthers: boolean }) =>
+    setConfig({
+      ...config,
+      ownerEmail: 'owner@example.com',
+      settings,
+      members: config.members.map((m) => (m.email === 'me@example.com' ? { ...m, role: 'member' as const } : m)),
+    });
+
+  test('EditEventPage: 他人の予定をメンバーが開くと読み取り専用で「この予定を変更する権限がありません」、削除ボタンなし', async () => {
+    asMember({ membersCanCreate: true, membersCanEditOthers: false });
+    setup();
+    expect(await screen.findByText('この予定を変更する権限がありません')).toBeTruthy();
+    expect(screen.getByText('忘年会の買い出し')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '変更を保存' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '全員の予定から削除' })).toBeNull();
+    expect(screen.queryByText('終了')).toBeNull();
+    expect(screen.getByRole('button', { name: '戻る' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '予定' })).toBeTruthy();
+  });
+
+  test('EditEventPage: membersCanEditOthers=true なら他人の予定も編集できる', async () => {
+    asMember({ membersCanCreate: true, membersCanEditOthers: true });
+    setup();
+    await screen.findByDisplayValue('忘年会の買い出し');
+    expect(screen.queryByText('この予定を変更する権限がありません')).toBeNull();
+    expect(screen.getByRole('button', { name: '全員の予定から削除' })).toBeTruthy();
+  });
+
+  test('EditEventPage: 作成オフのメンバーは自分が作った予定も読み取り専用', async () => {
+    asMember({ membersCanCreate: false, membersCanEditOthers: false });
+    setup('ev1', { ev1: kaidashi({ creator: { email: 'me@example.com' } }) });
+    expect(await screen.findByText('この予定を変更する権限がありません')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '全員の予定から削除' })).toBeNull();
+  });
 });

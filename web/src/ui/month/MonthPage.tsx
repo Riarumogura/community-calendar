@@ -1,6 +1,6 @@
 import { createEffect, For, onCleanup, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import { GROUP_COLOR } from '@community-calendar/shared';
+import { can, GROUP_COLOR } from '@community-calendar/shared';
 import { orderMembers } from '../../domain/members';
 import { jstDateKey } from '../../domain/time';
 import { AuthExpiredError } from '../../google/calendar';
@@ -21,6 +21,10 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
   const m = useMonth();
   const navigate = useNavigate();
   const viewer = () => session()?.email ?? '';
+  const canCreate = () => {
+    const c = config();
+    return !!c && can(c, viewer(), 'createEvent');
+  };
   const members = () => orderMembers(config()?.members ?? [], viewer());
   const groupColor = () => config()?.groupColor || GROUP_COLOR;
   const authExpired = () => m.error() instanceof AuthExpiredError;
@@ -120,6 +124,7 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
                 members={members()}
                 viewerEmail={viewer()}
                 now={new Date()}
+                canCreate={canCreate()}
                 onCreate={() => navigate('/event/new')}
                 onOpen={(e) => {
                   setHighlightedDate(jstDateKey(e.start));

@@ -1,4 +1,5 @@
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
+import { can } from '@community-calendar/shared';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import type { EventDraft } from '../../domain/eventForm';
 import { orderMembers } from '../../domain/members';
@@ -15,6 +16,10 @@ export default function NewEventPage() {
   const navigate = useNavigate();
   const m = useMonth();
   const viewer = () => session()?.email ?? '';
+  const allowed = () => {
+    const c = config();
+    return !!c && can(c, viewer(), 'createEvent');
+  };
   const members = () => orderMembers(config()?.members ?? [], viewer());
 
   const raw = search.date;
@@ -43,35 +48,49 @@ export default function NewEventPage() {
   return (
     <main class="ev">
       <header class="ev__head">
-        <button type="button" class="ev__back" onClick={() => navigate('/')}>
-          キャンセル
-        </button>
+        <Show when={allowed()}>
+          <button type="button" class="ev__back" onClick={() => navigate('/')}>
+            キャンセル
+          </button>
+        </Show>
         <h1>予定を作る</h1>
       </header>
-      <EventForm
-        draft={draft()}
-        onChange={setDraft}
-        members={members()}
-        eventsByEmail={eventsByEmail()}
-        submitLabel={sendEmail() ? '作成して招待を送る' : '作成する'}
-        onSubmit={submit}
-        disabled={runner.busy()}
+      <Show
+        when={allowed()}
+        fallback={
+          <>
+            <p class="ev-info">予定を作る権限がありません</p>
+            <button type="button" onClick={() => navigate('/')}>
+              戻る
+            </button>
+          </>
+        }
       >
-        {/* ［もう一度ログイン］のやり直しは最初に選んだ値で送るので、その間は変えられないようにする */}
-        <NotifyCheck
-          label={DISCORD_LABEL}
-          checked={notifyDiscord()}
-          onChange={setNotifyDiscord}
-          disabled={runner.busy() || runner.needsLogin()}
-        />
-        <NotifyCheck
-          label={EMAIL_LABEL}
-          checked={sendEmail()}
-          onChange={setSendEmail}
-          disabled={runner.busy() || runner.needsLogin()}
-        />
-        <ActionNotice runner={runner} />
-      </EventForm>
+        <EventForm
+          draft={draft()}
+          onChange={setDraft}
+          members={members()}
+          eventsByEmail={eventsByEmail()}
+          submitLabel={sendEmail() ? '作成して招待を送る' : '作成する'}
+          onSubmit={submit}
+          disabled={runner.busy()}
+        >
+          {/* ［もう一度ログイン］のやり直しは最初に選んだ値で送るので、その間は変えられないようにする */}
+          <NotifyCheck
+            label={DISCORD_LABEL}
+            checked={notifyDiscord()}
+            onChange={setNotifyDiscord}
+            disabled={runner.busy() || runner.needsLogin()}
+          />
+          <NotifyCheck
+            label={EMAIL_LABEL}
+            checked={sendEmail()}
+            onChange={setSendEmail}
+            disabled={runner.busy() || runner.needsLogin()}
+          />
+          <ActionNotice runner={runner} />
+        </EventForm>
+      </Show>
     </main>
   );
 }

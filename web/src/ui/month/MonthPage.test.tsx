@@ -69,4 +69,25 @@ describe('MonthPage', () => {
     fireEvent.click(reloadButton());
     expect(list.mock.calls.length).toBe(n);
   });
+
+  test('MonthPage: 閲覧のみ・作成オフのメンバーには［＋ 予定を作る］が出ない', async () => {
+    setConfig({
+      ...config,
+      ownerEmail: 'owner@example.com',
+      members: config.members.map((m) => (m.email === 'me@example.com' ? { ...m, role: 'viewer' as const } : m)),
+    });
+    setup();
+    await screen.findByRole('heading', { name: /月の全体の予定/ });
+    expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
+    cleanup();
+    setConfig({
+      ...config,
+      ownerEmail: 'owner@example.com',
+      settings: { membersCanCreate: false, membersCanEditOthers: false },
+      members: config.members.map((m) => (m.email === 'me@example.com' ? { ...m, role: 'member' as const } : m)),
+    });
+    setup();
+    await screen.findByRole('heading', { name: /月の全体の予定/ });
+    expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
+  });
 });
