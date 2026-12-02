@@ -22,6 +22,16 @@ export default function CommunitySettings(props: { onAuthExpired: () => void }) 
     return !!c && can(c, email(), 'changeSettings');
   };
 
+  let createEl: HTMLInputElement | undefined;
+  let onlyMineEl: HTMLInputElement | undefined;
+  let anyoneEl: HTMLInputElement | undefined;
+  // 失敗したとき、画面の部品を保存されている値に戻す（設定の値が変わらないと再描画されないため）
+  function restore() {
+    if (createEl) createEl.checked = settings().membersCanCreate;
+    if (onlyMineEl) onlyMineEl.checked = !settings().membersCanEditOthers;
+    if (anyoneEl) anyoneEl.checked = settings().membersCanEditOthers;
+  }
+
   async function change(patch: Partial<Settings>) {
     if (busy() || !editable()) return;
     setBusy(true);
@@ -31,6 +41,7 @@ export default function CommunitySettings(props: { onAuthExpired: () => void }) 
       setConfig(result);
       void runAclSync(result, email()); // オーナーなら反映、管理者なら反映待ち、他は何もしない
     } catch (e) {
+      restore();
       if (e instanceof AuthExpiredError) return props.onAuthExpired();
       setError(
         e instanceof RelayError && e.status === 403
@@ -49,6 +60,7 @@ export default function CommunitySettings(props: { onAuthExpired: () => void }) 
       <h2>コミュニティの設定</h2>
       <label class="check">
         <input
+          ref={createEl}
           type="checkbox"
           checked={settings().membersCanCreate}
           disabled={locked()}
@@ -60,6 +72,7 @@ export default function CommunitySettings(props: { onAuthExpired: () => void }) 
         <legend>メンバーが変更・削除できる予定</legend>
         <label class="check">
           <input
+            ref={onlyMineEl}
             type="radio"
             name="membersCanEditOthers"
             checked={!settings().membersCanEditOthers}
@@ -70,6 +83,7 @@ export default function CommunitySettings(props: { onAuthExpired: () => void }) 
         </label>
         <label class="check">
           <input
+            ref={anyoneEl}
             type="radio"
             name="membersCanEditOthers"
             checked={settings().membersCanEditOthers}

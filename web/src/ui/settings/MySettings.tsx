@@ -33,7 +33,7 @@ export default function MySettings(props: { onAuthExpired: () => void }) {
   });
 
   const trimmed = () => name().trim();
-  const valid = () => trimmed().length >= 1 && trimmed().length <= NAME_MAX;
+  const valid = () => trimmed().length >= 1 && trimmed().length <= NAME_MAX && selected().length >= 1;
 
   async function save() {
     const c = config();
@@ -81,6 +81,9 @@ export default function MySettings(props: { onAuthExpired: () => void }) {
         {(list) => <CalendarPicker calendars={list()} selected={selected()} onChange={setSelected} />}
       </Show>
       <p class="settings__note">選ぶのをやめたカレンダーの共有は、Google カレンダーの設定から外せます</p>
+      <Show when={calendars() !== null && selected().length === 0}>
+        <p class="error" role="status">カレンダーを1つ以上選んでください</p>
+      </Show>
       <Show when={message()}>
         {(m) => (
           <p classList={{ error: m().error }} role={m().error ? 'alert' : 'status'}>

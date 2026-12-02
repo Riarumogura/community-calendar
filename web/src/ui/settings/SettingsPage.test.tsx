@@ -166,4 +166,29 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('保存できませんでした。もう一度お試しください')).toBeTruthy();
     expect(runAclSync).not.toHaveBeenCalled();
   });
+
+  test('自分の設定: カレンダーを1つも選ばないと保存できず、案内が出る', async () => {
+    setup();
+    const patchMe = vi.spyOn(relay, 'patchMe');
+    const main = await screen.findByLabelText(/me@example\.com（メイン）/);
+    fireEvent.click(main);
+    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('カレンダーを1つ以上選んでください')).toBeTruthy();
+    expect(patchMe).not.toHaveBeenCalled();
+  });
+
+  test('失敗したら、切り替えの表示は保存されている値に戻る', async () => {
+    setup();
+    const patch = vi.spyOn(relay, 'patchSettings').mockRejectedValueOnce(new RelayError('no', 403, 'forbidden'));
+    const create = (await screen.findByLabelText('メンバーも全体の予定を作れる')) as HTMLInputElement;
+    fireEvent.click(create);
+    await screen.findByText('設定を変更する権限がありません');
+    expect(create.checked).toBe(true);
+    patch.mockRejectedValueOnce(new Error('boom'));
+    const all = screen.getByLabelText('誰の予定でも') as HTMLInputElement;
+    fireEvent.click(all);
+    await screen.findByText('保存できませんでした。もう一度お試しください');
+    expect(all.checked).toBe(false);
+    expect((screen.getByLabelText('自分が作った予定だけ') as HTMLInputElement).checked).toBe(true);
+  });
 });
