@@ -14,20 +14,28 @@ export const [aclSyncState, setAclSyncState] = createSignal<AclSyncState>(IDLE);
 type Job = { config: CommunityConfig; selfEmail: string; api: AclSyncApi };
 let running: Promise<void> | null = null;
 let queued: Job | null = null;
+let generation = 0;
+let runToken: object | null = null;
 
 export function resetAclSync(): void {
+  generation += 1;
   queued = null;
+  running = null;
+  runToken = null;
   setAclSyncState(IDLE);
 }
 
-async function execute(job: Job): Promise<void> {
-  setAclSyncState({ status: 'running', failed: [] });
+async function execute(job: Job, gen: number): Promise<void> {
+  const put = (st: AclSyncState) => {
+    if (gen === generation) setAclSyncState(st);
+  };
+  put({ status: 'running', failed: [] });
   try {
     const r = await syncCommunityAcl(job.api, job.config, job.selfEmail);
-    setAclSyncState(r.failed.length === 0 ? { status: 'ok', failed: [] } : { status: 'failed', failed: r.failed });
+    put(r.failed.length === 0 ? { status: 'ok', failed: [] } : { status: 'failed', failed: r.failed });
   } catch (e) {
     console.warn('syncCommunityAcl failed', e);
-    setAclSyncState({ status: 'failed', failed: [] });
+    put({ status: 'failed', failed: [] });
   }
 }
 
@@ -42,14 +50,21 @@ export function runAclSync(config: CommunityConfig, selfEmail: string, api: AclS
     queued = job; // 最新の引数で、終了後にもう1回
     return running;
   }
-  running = (async () => {
+  const gen = generation;
+  const token = {};
+  const p: Promise<void> = (async () => {
     let next: Job | null = job;
-    while (next) {
+    while (next && gen === generation) {
       queued = null;
-      await execute(next);
-      next = queued;
+      await execute(next, gen);
+      next = gen === generation ? queued : null;
     }
-    running = null;
+    if (runToken === token) {
+      running = null;
+      runToken = null;
+    }
   })();
-  return running;
+  running = p;
+  runToken = token;
+  return p;
 }

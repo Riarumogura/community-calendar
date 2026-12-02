@@ -62,4 +62,40 @@ describe('runAclSync', () => {
     expect(spy).toHaveBeenCalledTimes(2);
     expect(spy.mock.calls[1][1]).toBe(cfg2);
   });
+
+  test('実行中に reset しても、終了後（成功でも失敗でも）idle のまま', async () => {
+    let release!: () => void;
+    vi.spyOn(sharing, 'syncCommunityAcl').mockImplementationOnce(
+      () => new Promise((r) => { release = () => r({ changed: 0, failed: ['old@example.com'] }); }),
+    );
+    const p = runAclSync(cfg, 'o@example.com', api);
+    resetAclSync();
+    release();
+    await p;
+    expect(aclSyncState()).toEqual({ status: 'idle', failed: [] });
+
+    let fail!: () => void;
+    vi.spyOn(sharing, 'syncCommunityAcl').mockImplementationOnce(
+      () => new Promise((_, rej) => { fail = () => rej(new Error('x')); }),
+    );
+    const p2 = runAclSync(cfg, 'o@example.com', api);
+    resetAclSync();
+    fail();
+    await p2;
+    expect(aclSyncState()).toEqual({ status: 'idle', failed: [] });
+  });
+
+  test('reset 後の新しい run は古い run に飲まれず、古い結果は state に出ない', async () => {
+    let releaseOld!: () => void;
+    vi.spyOn(sharing, 'syncCommunityAcl')
+      .mockImplementationOnce(() => new Promise((r) => { releaseOld = () => r({ changed: 0, failed: ['old@example.com'] }); }))
+      .mockResolvedValueOnce({ changed: 1, failed: [] });
+    const pOld = runAclSync(cfg, 'o@example.com', api);
+    resetAclSync();
+    await runAclSync(cfg, 'o@example.com', api);
+    expect(aclSyncState()).toEqual({ status: 'ok', failed: [] });
+    releaseOld();
+    await pOld;
+    expect(aclSyncState()).toEqual({ status: 'ok', failed: [] });
+  });
 });

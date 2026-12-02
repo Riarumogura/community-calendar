@@ -113,13 +113,22 @@ function Gate(props: RouteSectionProps) {
     const c = config();
     if (phase() !== 'idle' || route() !== 'home' || !s || !c || sharedFor === s) return;
     sharedFor = s;
-    if (canSyncAcl(c, s.email)) void runAclSync(c, s.email);
     const email = s.email.toLowerCase();
     const mine = c.members.find((m) => m.email.toLowerCase() === email);
     const others = c.members.filter((m) => m.email.toLowerCase() !== email).map((m) => m.email);
     ensureSharing(calendarApi, mine?.calendarIds ?? [], others, s.email).catch((e: unknown) => {
       console.warn('ensureSharing failed', e);
     });
+  });
+
+  // 中継から取れた新しい設定のときだけ ACL を同期（控えの古い設定で権限を書かない）
+  let aclFor: Session | null = null;
+  createEffect(() => {
+    const s = session();
+    const c = config();
+    if (phase() !== 'idle' || route() !== 'home' || !s || !c || fromCache() || aclFor === s) return;
+    aclFor = s;
+    if (canSyncAcl(c, s.email)) void runAclSync(c, s.email);
   });
 
   return (

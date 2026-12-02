@@ -4,7 +4,7 @@ import type { CommunityConfig } from '@community-calendar/shared';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
 import { RelayUnreachableError } from './relay/client';
-import { auth, calendarApi, clearSession, decideRoute, relay, setForceAccountSelect } from './state/session';
+import { auth, calendarApi, clearSession, decideRoute, relay, setConfig, setForceAccountSelect, setFromCache } from './state/session';
 import { runAclSync } from './state/aclSync';
 import App from './App';
 
@@ -199,6 +199,23 @@ describe('App', () => {
     await screen.findByRole('list', { name: '色の凡例' });
     await waitFor(() => expect(runAclSync).toHaveBeenCalledTimes(1));
     expect(vi.mocked(runAclSync).mock.calls[0][1]).toBe('me@example.com');
+  });
+
+  test('控え（fromCache）の設定では runAclSync を呼ばず、新しい設定に替わったら1回だけ呼ぶ', async () => {
+    vi.mocked(runAclSync).mockClear();
+    localStorage.setItem('cc.config.v1', JSON.stringify(makeConfig(['me@example.com'])));
+    await signInWith(async () => {
+      throw new RelayUnreachableError('relay unreachable');
+    });
+    await screen.findByText('中継サーバーにつながらないため、保存してある設定で表示しています');
+    await screen.findByRole('list', { name: '色の凡例' });
+    expect(runAclSync).not.toHaveBeenCalled();
+    setConfig(makeConfig(['me@example.com']));
+    setFromCache(false);
+    await waitFor(() => expect(runAclSync).toHaveBeenCalledTimes(1));
+    setConfig(makeConfig(['me@example.com']));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(runAclSync).toHaveBeenCalledTimes(1);
   });
 
   test('トークン切れ（AuthExpiredError）ならログイン画面に戻して再ログインを促す', async () => {
