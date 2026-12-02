@@ -1,4 +1,6 @@
-import { ensureSharing, shareCommunityCalendar, type SharingApi } from './sharing';
+import { describe, expect, test, vi } from 'vitest';
+import type { CommunityConfig } from '@community-calendar/shared';
+import { ensureSharing, listSharedToRemoved, removeFromUpcomingEvents, revokeShare, shareCommunityCalendar, syncCommunityAcl, type SharingApi } from './sharing';
 
 type Acl = { scope: { type: string; value?: string }; role: string };
 
@@ -68,4 +70,97 @@ test('shareCommunityCalendar: 自分自身は ACL に owner 行が無くても�
   await shareCommunityCalendar(api, 'group-1', ['ME@example.com', 'b@example.com'], 'me@example.com');
 
   expect(calls).toEqual(['list group-1', 'insert group-1 b@example.com writer']);
+});
+
+describe('Task3 acl sync / membership', () => {
+  const mkCfg = (): CommunityConfig => ({
+    name: 'g', ownerEmail: 'own@x.com', communityCalendarId: 'comm', groupColor: '#e5484d', createdAt: '2026-01-01',
+    members: [
+      { email: 'own@x.com', name: 'o', color: '#1', calendarIds: [], role: 'admin' },
+      { email: 'me@x.com', name: 'm', color: '#1', calendarIds: [], role: 'admin' },
+      { email: 'Adm@x.com', name: 'a', color: '#1', calendarIds: [], role: 'admin' },
+      { email: 'mem@x.com', name: 'b', color: '#1', calendarIds: [], role: 'member' },
+      { email: 'view@x.com', name: 'c', color: '#1', calendarIds: [], role: 'viewer' },
+      { email: 'new@x.com', name: 'd', color: '#1', calendarIds: [], role: 'viewer' },
+    ],
+    settings: { membersCanCreate: true, membersCanEditOthers: false },
+    removedMembers: [{ email: 'gone@x.com', removedAt: '2026-11-01T00:00:00Z' } as never, { email: 'gone2@x.com', removedAt: '2026-11-01T00:00:00Z' } as never],
+  });
+  const aclApi = (acl: Acl[], failOn: string[] = []) => {
+    const ops: string[] = [];
+    const guard = (e: string) => { if (failOn.includes(e)) throw new Error('x'); };
+    return {
+      ops,
+      api: {
+        listAcl: vi.fn(async () => acl),
+        insertAcl: vi.fn(async (_c: string, e: string, r: string) => { guard(e); ops.push(`insert ${e} ${r}`); }),
+        patchAcl: vi.fn(async (_c: string, e: string, r: string) => { guard(e); ops.push(`patch ${e} ${r}`); }),
+        deleteAcl: vi.fn(async (_c: string, e: string) => { guard(e); ops.push(`delete ${e}`); }),
+      },
+    };
+  };
+
+  test('syncCommunityAcl: 差分だけ変える', async () => {
+    const { api, ops } = aclApi([
+      user('adm@x.com', 'reader'), user('mem@x.com', 'writer'), user('view@x.com', 'writer'), user('gone@x.com', 'reader'),
+    ]);
+    const r = await syncCommunityAcl(api, mkCfg(), 'me@x.com');
+    expect(ops).toEqual(['patch Adm@x.com writer', 'patch view@x.com reader', 'insert new@x.com reader', 'delete gone@x.com']);
+    expect(r).toEqual({ changed: 4, failed: [] });
+  });
+
+  test('syncCommunityAcl: default/group・対象外メール・自分・オーナーには触らない', async () => {
+    const { api, ops } = aclApi([
+      { scope: { type: 'default' }, role: 'reader' },
+      { scope: { type: 'group', value: 'gone@x.com' }, role: 'reader' },
+      { scope: { type: 'domain', value: 'x.com' }, role: 'reader' },
+      user('own@x.com', 'owner'), user('me@x.com', 'owner'), user('stranger@x.com', 'writer'),
+      user('adm@x.com', 'writer'), user('mem@x.com', 'writer'), user('view@x.com', 'reader'), user('new@x.com', 'reader'),
+    ]);
+    const r = await syncCommunityAcl(api, mkCfg(), 'me@x.com');
+    expect(ops).toEqual([]);
+    expect(r).toEqual({ changed: 0, failed: [] });
+  });
+
+  test('syncCommunityAcl: 1件失敗しても続け failed に返す', async () => {
+    const { api, ops } = aclApi([user('gone@x.com', 'reader')], ['Adm@x.com']);
+    const r = await syncCommunityAcl(api, mkCfg(), 'me@x.com');
+    expect(r.failed).toEqual(['Adm@x.com']);
+    expect(r.changed).toBe(4);
+    expect(ops).toContain('delete gone@x.com');
+  });
+
+  test('listSharedToRemoved / revokeShare: reader だけ', async () => {
+    const acls: Record<string, Acl[]> = {
+      a: [user('Gone@x.com', 'reader'), user('gone2@x.com', 'writer'), user('other@x.com', 'reader')],
+      b: [user('gone2@x.com', 'owner'), user('gone@x.com', 'reader')],
+    };
+    const api = { listAcl: vi.fn(async (id: string) => acls[id]), deleteAcl: vi.fn(async () => {}) };
+    expect(await listSharedToRemoved(api, ['a', 'b'], ['gone@x.com', 'gone2@x.com'])).toEqual(['gone@x.com']);
+    await revokeShare(api, ['a', 'b'], 'gone2@x.com');
+    expect(api.deleteAcl).not.toHaveBeenCalled();
+    await revokeShare(api, ['a', 'b'], 'gone@x.com');
+    expect(api.deleteAcl.mock.calls).toEqual([['a', 'gone@x.com'], ['b', 'gone@x.com']]);
+  });
+
+  test('removeFromUpcomingEvents: 終わっていない・参加者の予定だけ。失敗は数える', async () => {
+    const now = new Date('2026-12-02T00:00:00Z');
+    const ev = (id: string, end: { dateTime?: string; date?: string }, emails: string[]) =>
+      ({ id, iCalUID: id, etag: 'e', start: { dateTime: '2026-12-01T00:00:00Z' }, end, attendees: emails.map((email) => ({ email })) });
+    const listEvents = vi.fn(async () => [
+      ev('past', { dateTime: '2026-12-01T10:00:00Z' }, ['t@x.com', 'o@x.com']),
+      ev('ok', { dateTime: '2026-12-03T10:00:00Z' }, ['b@x.com', 'T@x.com', 'c@x.com']),
+      ev('none', { dateTime: '2026-12-03T10:00:00Z' }, ['b@x.com']),
+      ev('allday-over', { date: '2026-12-02' }, ['t@x.com']),
+      ev('bad', { dateTime: '2026-12-05T10:00:00Z' }, ['t@x.com']),
+    ]);
+    const patchAttendees = vi.fn(async (_c: string, id: string, _a: string[], _u: string) => { if (id === 'bad') throw new Error('x'); });
+    const r = await removeFromUpcomingEvents({ listEvents, patchAttendees } as never, 'comm', 't@x.com', 'me@x.com', now);
+    expect(listEvents).toHaveBeenCalledWith('comm', now, new Date(now.getTime() + 400 * 86400000));
+    expect(patchAttendees.mock.calls.map((c) => [c[1], c[2], c[3]])).toEqual([
+      ['ok', ['b@x.com', 'c@x.com'], 'me@x.com'],
+      ['bad', [], 'me@x.com'],
+    ]);
+    expect(r).toEqual({ updated: 1, failed: 1 });
+  });
 });

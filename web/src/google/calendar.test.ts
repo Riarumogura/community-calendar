@@ -156,4 +156,24 @@ describe('calendar api', () => {
     ]);
     expect(calls[0].url).toBe(`${B}/users/me/calendarList?minAccessRole=owner`);
   });
+
+  test('patchAcl / deleteAcl / patchAttendees の URL・メソッド・body', async () => {
+    const { f, calls } = fake([{ body: {} }, { status: 404 }, { body: {} }]);
+    const api = createCalendarApi(() => 'tok', f);
+    await api.patchAcl('c@x.com', 'a@x.com', 'reader');
+    await api.deleteAcl('c@x.com', 'a@x.com');
+    await api.patchAttendees('c@x.com', 'ev1', ['a@x.com'], 'me@x.com');
+    expect(calls[0].url).toBe(`${B}/calendars/c%40x.com/acl/user%3Aa%40x.com?sendNotifications=false`);
+    expect(calls[0].init.method).toBe('PATCH');
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ role: 'reader' });
+    expect(calls[1].url).toBe(`${B}/calendars/c%40x.com/acl/user%3Aa%40x.com`);
+    expect(calls[1].init.method).toBe('DELETE');
+    expect(calls[2].url).toBe(`${B}/calendars/c%40x.com/events/ev1?sendUpdates=none`);
+    expect(calls[2].init.method).toBe('PATCH');
+    expect(hdr(calls[2], 'If-Match')).toBeUndefined();
+    expect(JSON.parse(calls[2].init.body as string)).toEqual({
+      attendees: [{ email: 'a@x.com' }],
+      extendedProperties: { shared: { ccUpdatedBy: 'me@x.com' } },
+    });
+  });
 });
