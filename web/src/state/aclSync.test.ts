@@ -21,7 +21,7 @@ describe('runAclSync', () => {
   test('オーナーは syncCommunityAcl を呼び、ok', async () => {
     const spy = vi.spyOn(sharing, 'syncCommunityAcl').mockResolvedValue({ changed: 1, failed: [] });
     await runAclSync(cfg, 'O@example.com', api);
-    expect(spy).toHaveBeenCalledWith(api, cfg, 'O@example.com');
+    expect(spy).toHaveBeenCalledWith(api, cfg, 'O@example.com', expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(aclSyncState()).toEqual({ status: 'ok', failed: [] });
   });
 
@@ -79,6 +79,7 @@ describe('runAclSync', () => {
       () => new Promise((_, rej) => { fail = () => rej(new Error('x')); }),
     );
     const p2 = runAclSync(cfg, 'o@example.com', api);
+    await vi.waitFor(() => expect(fail).toBeTypeOf('function'));
     resetAclSync();
     fail();
     await p2;
@@ -92,10 +93,40 @@ describe('runAclSync', () => {
       .mockResolvedValueOnce({ changed: 1, failed: [] });
     const pOld = runAclSync(cfg, 'o@example.com', api);
     resetAclSync();
-    await runAclSync(cfg, 'o@example.com', api);
-    expect(aclSyncState()).toEqual({ status: 'ok', failed: [] });
+    const pNew = runAclSync(cfg, 'o@example.com', api); // 古い run が終わるまで始まらない
     releaseOld();
     await pOld;
+    await pNew;
     expect(aclSyncState()).toEqual({ status: 'ok', failed: [] });
+  });
+
+  test('reset 後は ACL 変更を呼ばず、新しい run は古い run が終わってから始まる', async () => {
+    const log: string[] = [];
+    const gates: (() => void)[] = [];
+    const gate = () => new Promise<void>((r) => gates.push(r));
+    const slow = {
+      listAcl: vi.fn(async () => { log.push('old list'); return []; }),
+      insertAcl: vi.fn(async (_c: string, e: string) => { log.push(`old insert ${e}`); await gate(); }),
+      patchAcl: vi.fn(async () => {}),
+      deleteAcl: vi.fn(async () => {}),
+    };
+    const fresh = {
+      listAcl: vi.fn(async () => { log.push('new list'); return []; }),
+      insertAcl: vi.fn(async () => { log.push('new insert'); }),
+      patchAcl: vi.fn(async () => {}),
+      deleteAcl: vi.fn(async () => {}),
+    };
+    const p1 = runAclSync(cfg, 'o@example.com', slow as never);
+    await vi.waitFor(() => expect(log).toContain('old insert a@example.com'));
+    resetAclSync();
+    const p2 = runAclSync(cfg, 'o@example.com', fresh as never);
+    await Promise.resolve();
+    expect(fresh.listAcl).not.toHaveBeenCalled();
+    gates.shift()!(); // 古い run の最初の insert を完了
+    await p1;
+    await p2;
+    expect(slow.insertAcl).toHaveBeenCalledTimes(1); // reset 後の変更なし
+    expect(log.indexOf('new list')).toBeGreaterThan(log.lastIndexOf('old insert a@example.com'));
+    expect(aclSyncState().status).toBe('ok');
   });
 });

@@ -12,26 +12,35 @@ const IDLE: AclSyncState = { status: 'idle', failed: [] };
 export const [aclSyncState, setAclSyncState] = createSignal<AclSyncState>(IDLE);
 
 type Job = { config: CommunityConfig; selfEmail: string; api: AclSyncApi };
-let running: Promise<void> | null = null;
+type Run = { promise: Promise<void>; ctrl: AbortController };
+let current: Run | null = null; // reset されていない実行中の run
+let stale: Promise<void> | null = null; // reset された未終了の run（次の run はこれを待つ）
 let queued: Job | null = null;
 let generation = 0;
-let runToken: object | null = null;
 
 export function resetAclSync(): void {
   generation += 1;
   queued = null;
-  running = null;
-  runToken = null;
+  if (current) {
+    const old = current;
+    old.ctrl.abort(); // 古い run は次の確認で ACL の変更を止める
+    const prev = stale;
+    const settled: Promise<void> = Promise.all([prev, old.promise]).then(() => {
+      if (stale === settled) stale = null;
+    });
+    stale = settled;
+  }
+  current = null;
   setAclSyncState(IDLE);
 }
 
-async function execute(job: Job, gen: number): Promise<void> {
+async function execute(job: Job, gen: number, signal: AbortSignal): Promise<void> {
   const put = (st: AclSyncState) => {
     if (gen === generation) setAclSyncState(st);
   };
   put({ status: 'running', failed: [] });
   try {
-    const r = await syncCommunityAcl(job.api, job.config, job.selfEmail);
+    const r = await syncCommunityAcl(job.api, job.config, job.selfEmail, { signal });
     put(r.failed.length === 0 ? { status: 'ok', failed: [] } : { status: 'failed', failed: r.failed });
   } catch (e) {
     console.warn('syncCommunityAcl failed', e);
@@ -46,25 +55,27 @@ export function runAclSync(config: CommunityConfig, selfEmail: string, api: AclS
     return Promise.resolve();
   }
   const job: Job = { config, selfEmail, api };
-  if (running) {
+  if (current) {
     queued = job; // 最新の引数で、終了後にもう1回
-    return running;
+    return current.promise;
   }
   const gen = generation;
-  const token = {};
-  const p: Promise<void> = (async () => {
-    let next: Job | null = job;
-    while (next && gen === generation) {
-      queued = null;
-      await execute(next, gen);
-      next = gen === generation ? queued : null;
-    }
-    if (runToken === token) {
-      running = null;
-      runToken = null;
-    }
-  })();
-  running = p;
-  runToken = token;
-  return p;
+  const ctrl = new AbortController();
+  const prev = stale;
+  let run!: Run;
+  run = {
+    ctrl,
+    promise: (async () => {
+      if (prev) await prev; // reset 前の古い run が止まるまで待つ（2つのループを重ねない）
+      let next: Job | null = job;
+      while (next && gen === generation) {
+        queued = null;
+        await execute(next, gen, ctrl.signal);
+        next = gen === generation ? queued : null;
+      }
+      if (current === run) current = null;
+    })(),
+  };
+  current = run;
+  return run.promise;
 }

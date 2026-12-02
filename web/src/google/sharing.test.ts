@@ -109,6 +109,27 @@ describe('Task3 acl sync / membership', () => {
     expect(r).toEqual({ changed: 4, failed: [] });
   });
 
+  test('syncCommunityAcl: signal が中止されたら、それ以降の insert/patch/delete を呼ばない', async () => {
+    const { api, ops } = aclApi([
+      user('adm@x.com', 'reader'), user('mem@x.com', 'writer'), user('view@x.com', 'writer'), user('gone@x.com', 'reader'),
+    ]);
+    const ctrl = new AbortController();
+    const patch = api.patchAcl;
+    api.patchAcl = vi.fn(async (...a: Parameters<typeof patch>) => {
+      await patch(...a);
+      ctrl.abort();
+    });
+    const r = await syncCommunityAcl(api, mkCfg(), 'me@x.com', { signal: ctrl.signal });
+    expect(ops).toEqual(['patch adm@x.com writer']);
+    expect(r.changed).toBe(1);
+    // listAcl の後で中止済みなら何も書かない
+    const { api: api2, ops: ops2 } = aclApi([user('adm@x.com', 'reader')]);
+    const c2 = new AbortController();
+    api2.listAcl = vi.fn(async () => { c2.abort(); return [user('adm@x.com', 'reader')]; });
+    await syncCommunityAcl(api2, mkCfg(), 'me@x.com', { signal: c2.signal });
+    expect(ops2).toEqual([]);
+  });
+
   test('syncCommunityAcl / revokeShare: patch・delete は ACL 側のメール表記を使う', async () => {
     const cfg = mkCfg();
     cfg.removedMembers = [{ email: 'GONE@x.com', removedAt: '2026-11-01T00:00:00Z' } as never];

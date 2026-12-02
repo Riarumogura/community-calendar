@@ -67,7 +67,9 @@ export async function syncCommunityAcl(
   api: AclSyncApi,
   config: CommunityConfig,
   selfEmail: string,
+  opts?: { signal?: AbortSignal },
 ): Promise<{ changed: number; failed: string[] }> {
+  const signal = opts?.signal;
   const c = normalizeConfig(config);
   const skip = new Set([lc(selfEmail), lc(c.ownerEmail)]);
   const memberSet = new Set(c.members.map((m) => lc(m.email)));
@@ -76,12 +78,14 @@ export async function syncCommunityAcl(
     if (!skip.has(lc(e)) && !targets.has(lc(e))) targets.set(lc(e), e);
   }
   const acl = await api.listAcl(c.communityCalendarId);
+  if (signal?.aborted) return { changed: 0, failed: [] };
   const current = new Map<string, { role: string; email: string }>();
   for (const a of acl) if (a.scope.type === 'user' && a.scope.value) current.set(lc(a.scope.value), { role: a.role, email: a.scope.value });
 
   let changed = 0;
   const failed: string[] = [];
   for (const [key, email] of targets) {
+    if (signal?.aborted) break; // 中止後は ACL を一切書かない
     try {
       const have = current.get(key);
       if (memberSet.has(key)) {
