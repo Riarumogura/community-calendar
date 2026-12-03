@@ -128,4 +128,18 @@ describe('NewEventPage', () => {
     expect(check.checked).toBe(true);
     expect(check.disabled).toBe(true);
   });
+
+  test('NewEventPage: 閲覧のみが直接開くと「予定を作る権限がありません」と［戻る］だけ', async () => {
+    setConfig({
+      ...config,
+      ownerEmail: 'owner@example.com',
+      members: config.members.map((m) => (m.email === 'me@example.com' ? { ...m, role: 'viewer' as const } : m)),
+    });
+    setup();
+    expect(screen.getByText('予定を作る権限がありません')).toBeTruthy();
+    expect(screen.queryByLabelText('タイトル')).toBeNull();
+    expect(screen.queryByRole('button', { name: '作成する' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '戻る' }));
+    expect(await screen.findByText('月表示')).toBeTruthy();
+  });
 });

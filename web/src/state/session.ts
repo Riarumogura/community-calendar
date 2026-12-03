@@ -4,6 +4,7 @@ import { env } from '../env';
 import { createAuth, GOOGLE_SCOPES, localStorageHint, type GisLike, type Session } from '../google/auth';
 import { createCalendarApi } from '../google/calendar';
 import { createRelayClient, type ConfigResult } from '../relay/client';
+import { writeConfigCache } from '../relay/configCache';
 
 export type Route = 'signin' | 'create' | 'join' | 'notMember' | 'home';
 
@@ -43,6 +44,12 @@ export function safeStorage(): Storage | undefined {
   }
 }
 const hintStorage = safeStorage();
+
+/** 中継の変更応答を設定に反映し、オフライン起動用の控えも更新する */
+export function applyConfig(c: CommunityConfig): void {
+  setConfig(c);
+  writeConfigCache(safeStorage(), c);
+}
 
 export const auth = createAuth({
   clientId: env.googleClientId,

@@ -56,7 +56,7 @@ const december = [
 
 const now = new Date('2026-12-14T12:00:00+09:00');
 
-function setup(events: GroupEvent[], month = 12) {
+function setup(events: GroupEvent[], month = 12, canCreate = true) {
   const onCreate = vi.fn();
   const onOpen = vi.fn();
   render(() => (
@@ -66,6 +66,7 @@ function setup(events: GroupEvent[], month = 12) {
       members={members}
       viewerEmail="Me@Example.com"
       now={now}
+      canCreate={canCreate}
       onCreate={onCreate}
       onOpen={onOpen}
     />
@@ -139,4 +140,13 @@ test('GroupEventList: 長いタイトルは1行で省略（…）される', () 
   expect(title.style.textOverflow).toBe('ellipsis');
   expect(title.getAttribute('title')).toBe(long);
   expect((title.parentElement as HTMLElement).style.minWidth).toBe('0px'); // 縮められるように
+});
+
+test('GroupEventList: canCreate=false なら一覧にも空の月にも［＋ 予定を作る］が出ない', () => {
+  setup(december, 12, false);
+  expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
+  cleanup();
+  setup([], 12, false);
+  expect(screen.getByText('この月の全体の予定はまだありません')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
 });

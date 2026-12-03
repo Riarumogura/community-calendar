@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, type RouteSectionProps } from '@solidjs/ro
 import { env } from './env';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
+import { canSyncAcl } from '@community-calendar/shared';
 import { ensureSharing } from './google/sharing';
 import { loadConfigWithCache } from './relay/configCache';
 import {
@@ -18,11 +19,14 @@ import {
   safeStorage,
   session,
   setConfig,
+  applyConfig,
   setConfigResult,
   setForceAccountSelect,
   setFromCache,
   setSession,
 } from './state/session';
+import { resetAclSync, runAclSync } from './state/aclSync';
+import { loadRemovedShare, resetRemovedShare } from './state/removedShare';
 import { resetMonth } from './state/monthData';
 import DayPage from './ui/day/DayPage';
 import EditEventPage from './ui/event/EditEventPage';
@@ -30,6 +34,7 @@ import NewEventPage from './ui/event/NewEventPage';
 import MonthPage from './ui/month/MonthPage';
 import CreateCommunity from './ui/setup/CreateCommunity';
 import Join from './ui/setup/Join';
+import SettingsPage from './ui/settings/SettingsPage';
 import SignIn from './ui/setup/SignIn';
 
 const EXPIRED_MESSAGE = 'ログインの有効期限が切れました。もう一度ログインしてください';
@@ -39,6 +44,10 @@ const ExpireContext = createContext<() => void>(() => {});
 
 function Home() {
   return <MonthPage onAuthExpired={useContext(ExpireContext)} />;
+}
+
+function Settings() {
+  return <SettingsPage onAuthExpired={useContext(ExpireContext)} />;
 }
 
 function Day() {
@@ -97,7 +106,11 @@ function Gate(props: RouteSectionProps) {
   // ログアウト・アカウント切り替えで前の人の月の予定を残さない
   createEffect(
     on(session, (s) => {
-      if (!s) resetMonth();
+      if (!s) {
+        resetMonth();
+        resetAclSync();
+        resetRemovedShare();
+      }
     }),
   );
 
@@ -114,6 +127,26 @@ function Gate(props: RouteSectionProps) {
     ensureSharing(calendarApi, mine?.calendarIds ?? [], others, s.email).catch((e: unknown) => {
       console.warn('ensureSharing failed', e);
     });
+  });
+
+  // 中継から取れた新しい設定のときだけ ACL を同期（控えの古い設定で権限を書かない）
+  let aclFor: Session | null = null;
+  createEffect(() => {
+    const s = session();
+    const c = config();
+    if (phase() !== 'idle' || route() !== 'home' || !s || !c || fromCache() || aclFor === s) return;
+    aclFor = s;
+    if (canSyncAcl(c, s.email)) void runAclSync(c, s.email);
+  });
+
+  // 新しい設定のときだけ（ログインごとに1回）、外された人への共有を続けるか聞く対象を調べる
+  let removedFor: Session | null = null;
+  createEffect(() => {
+    const s = session();
+    const c = config();
+    if (phase() !== 'idle' || route() !== 'home' || !s || !c || fromCache() || removedFor === s) return;
+    removedFor = s;
+    void loadRemovedShare(calendarApi, c, s.email, safeStorage());
   });
 
   return (
@@ -167,7 +200,7 @@ function Gate(props: RouteSectionProps) {
             config={config()!}
             api={calendarApi}
             relay={relay}
-            onShared={setConfig}
+            onShared={applyConfig}
             onFinish={finishJoin}
             onAuthExpired={expire}
           />
@@ -185,6 +218,7 @@ export default function App() {
     <HashRouter root={Gate}>
       <Route path="/" component={Home} />
       <Route path="/day/:date" component={Day} />
+      <Route path="/settings" component={Settings} />
       <Route path="/event/new" component={NewEventPage} />
       <Route path="/event/:id" component={EditEventPage} />
       <Route path="*404" component={() => <Navigate href="/" />} />

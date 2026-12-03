@@ -4,8 +4,11 @@ import type { CommunityConfig } from '@community-calendar/shared';
 import type { Session } from './google/auth';
 import { AuthExpiredError } from './google/calendar';
 import { RelayUnreachableError } from './relay/client';
-import { auth, calendarApi, clearSession, decideRoute, relay, setForceAccountSelect } from './state/session';
+import { auth, calendarApi, clearSession, decideRoute, relay, setConfig, setForceAccountSelect, setFromCache } from './state/session';
+import { runAclSync } from './state/aclSync';
 import App from './App';
+
+vi.mock('./state/aclSync', () => ({ runAclSync: vi.fn(async () => {}), resetAclSync: vi.fn(), aclSyncState: () => ({ status: 'idle', failed: [] }) }));
 
 const me: Session = {
   accessToken: 'tok',
@@ -188,6 +191,51 @@ describe('App', () => {
     expect(calendarApi.listEvents).toHaveBeenCalledWith('b@example.com', expect.any(Date), expect.any(Date));
     await waitFor(() => expect(calendarApi.insertAcl).toHaveBeenCalledWith('me@example.com', 'b@example.com', 'reader'));
     expect(calendarApi.listAcl).toHaveBeenCalledWith('me@example.com');
+  });
+
+  test('home に着いたらオーナーは runAclSync を1回だけ呼ぶ', async () => {
+    vi.mocked(runAclSync).mockClear();
+    await signInWith(async () => ({ status: 'ok', config: makeConfig(['me@example.com']) }));
+    await screen.findByRole('list', { name: '色の凡例' });
+    await waitFor(() => expect(runAclSync).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runAclSync).mock.calls[0][1]).toBe('me@example.com');
+  });
+
+  test('控え（fromCache）の設定では runAclSync を呼ばず、新しい設定に替わったら1回だけ呼ぶ', async () => {
+    vi.mocked(runAclSync).mockClear();
+    localStorage.setItem('cc.config.v1', JSON.stringify(makeConfig(['me@example.com'])));
+    await signInWith(async () => {
+      throw new RelayUnreachableError('relay unreachable');
+    });
+    await screen.findByText('中継サーバーにつながらないため、保存してある設定で表示しています');
+    await screen.findByRole('list', { name: '色の凡例' });
+    expect(runAclSync).not.toHaveBeenCalled();
+    setConfig(makeConfig(['me@example.com']));
+    setFromCache(false);
+    await waitFor(() => expect(runAclSync).toHaveBeenCalledTimes(1));
+    setConfig(makeConfig(['me@example.com']));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(runAclSync).toHaveBeenCalledTimes(1);
+  });
+
+  test('外された人に reader で共有していれば、月表示の上に確認を出す。控えの設定のときは調べない', async () => {
+    const withRemoved = () => ({
+      ...makeConfig(['me@example.com']),
+      removedMembers: [{ email: 'gone@example.com', removedAt: '2026-11-01T00:00:00.000Z' }],
+    });
+    vi.mocked(calendarApi.listAcl).mockResolvedValue([
+      { id: 'g', role: 'reader', scope: { type: 'user', value: 'gone@example.com' } },
+    ] as never);
+    localStorage.setItem('cc.config.v1', JSON.stringify(withRemoved()));
+    await signInWith(async () => {
+      throw new RelayUnreachableError('relay unreachable');
+    });
+    await screen.findByRole('list', { name: '色の凡例' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('button', { name: '外す' })).toBeNull();
+    setConfig(withRemoved());
+    setFromCache(false);
+    expect(await screen.findByText(/gone@example.com さんがコミュニティから外れました/)).toBeTruthy();
   });
 
   test('トークン切れ（AuthExpiredError）ならログイン画面に戻して再ログインを促す', async () => {

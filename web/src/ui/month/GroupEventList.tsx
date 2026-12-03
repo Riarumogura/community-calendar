@@ -31,6 +31,7 @@ export default function GroupEventList(props: {
   members: Member[]; // 表示順（orderMembers 済み）
   viewerEmail: string;
   now: Date;
+  canCreate: boolean;
   onCreate: () => void;
   onOpen: (e: GroupEvent) => void;
 }) {
@@ -56,14 +57,14 @@ export default function GroupEventList(props: {
         <h2>
           {props.month}月の全体の予定（{props.events.length}件）
         </h2>
-        <Show when={props.events.length > 0}>{createButton()}</Show>
+        <Show when={props.events.length > 0 && props.canCreate}>{createButton()}</Show>
       </div>
       <Show
         when={props.events.length > 0}
         fallback={
           <div class="gev-empty">
             <p>この月の全体の予定はまだありません</p>
-            {createButton()}
+            <Show when={props.canCreate}>{createButton()}</Show>
           </div>
         }
       >

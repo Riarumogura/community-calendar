@@ -67,7 +67,7 @@ test('GET /config はメンバーに返し、非メンバーは 403', async () =
   const { app } = setup();
   const r = await app.inject({ url: '/config', headers: auth('b') });
   expect(r.statusCode).toBe(200);
-  expect(r.json()).toEqual(config());
+  expect(r.json()).toEqual(norm(config()));
   expect((await app.inject({ url: '/config', headers: auth('out') })).statusCode).toBe(403);
 });
 
@@ -76,7 +76,7 @@ test('PUT /config は OWNER_EMAIL だけ', async () => {
   expect((await s.app.inject({ method: 'PUT', url: '/config', headers: auth('b'), payload: config() })).statusCode).toBe(403);
   const ok = await s.app.inject({ method: 'PUT', url: '/config', headers: auth('owner'), payload: config() });
   expect(ok.statusCode).toBe(200);
-  expect(ok.json()).toEqual(config());
+  expect(ok.json()).toEqual(norm(config()));
   expect(s.cur).toEqual(config());
 });
 
@@ -182,4 +182,192 @@ test('POST /notify は title 201 文字・不正な日時を 400', async () => {
   expect((await post({ ...ev, title: 'a'.repeat(200) })).statusCode).toBe(204);
   expect((await post({ ...ev, start: 'yesterday' })).statusCode).toBe(400);
   expect((await post({ ...ev, end: '2026-13-40' })).statusCode).toBe(400);
+});
+
+// ---- Task 2: 役割・設定・メンバー管理 ----
+const norm = (c: CommunityConfig) => ({
+  ...c,
+  members: c.members.map((m) => ({ ...m, role: m.role ?? 'member' })),
+  settings: { membersCanCreate: true, membersCanEditOthers: false },
+  limits: { maxMembers: 4 },
+  removedMembers: [] as { email: string; removedAt: string }[],
+});
+const roleCfg = (): CommunityConfig => ({
+  ...config(),
+  members: [
+    { email: 'owner@example.com', name: 'オーナー', color: '#4f7cff', calendarIds: [] },
+    { email: 'adm@example.com', name: 'A', color: '#2fb67c', calendarIds: [], role: 'admin' },
+    { email: 'b@example.com', name: 'B', color: '#f2994a', calendarIds: [], role: 'member' },
+    { email: 'v@example.com', name: 'V', color: '#c45ad8', calendarIds: [], role: 'viewer' },
+  ],
+});
+const verify2 = async (t: string) => {
+  const m: Record<string, string> = { owner: 'owner@example.com', adm: 'Adm@Example.com', b: 'B@Example.com', v: 'v@example.com', out: 'out@example.com' };
+  if (!m[t]) throw new Error('bad');
+  return { email: m[t] };
+};
+const setup2 = (initial: CommunityConfig | null) => {
+  let cur = initial;
+  const store = {
+    read: async () => cur,
+    write: async (c: CommunityConfig) => { cur = c; },
+    update: async (fn: (c: CommunityConfig | null) => CommunityConfig | null | Promise<CommunityConfig | null>) => {
+      const next = await fn(cur); if (next) cur = next; return next;
+    },
+  };
+  const postDiscord = vi.fn(async () => {});
+  const app = buildApp({ verify: verify2, store, postDiscord, env: env as any, logger: false });
+  return { app, postDiscord, get cur() { return cur; } };
+};
+const call = (s: ReturnType<typeof setup2>, method: any, url: string, who: string, payload?: unknown) =>
+  s.app.inject({ method, url, headers: auth(who), ...(payload !== undefined && { payload: payload as any }) });
+
+test('古い設定ファイルでも GET は初期値つき、PATCH /me と notify は今までどおり', async () => {
+  const s = setup2(config());
+  const g = await call(s, 'GET', '/config', 'owner');
+  expect(g.json()).toEqual(norm(config()));
+  const p = await call(s, 'PATCH', '/config/members/me', 'b', { name: 'BB' });
+  expect(p.statusCode).toBe(200);
+  expect((await call(s, 'POST', '/notify', 'b', { kind: 'created', event: ev })).statusCode).toBe(204);
+});
+
+test('PATCH /config/settings はオーナー・管理者だけ', async () => {
+  const s = setup2(roleCfg());
+  expect((await call(s, 'PATCH', '/config/settings', 'b', { membersCanCreate: false })).statusCode).toBe(403);
+  expect((await call(s, 'PATCH', '/config/settings', 'v', { membersCanCreate: false })).statusCode).toBe(403);
+  expect(s.cur!.settings).toBeUndefined();
+  const a = await call(s, 'PATCH', '/config/settings', 'adm', { membersCanCreate: false });
+  expect(a.statusCode).toBe(200);
+  expect(a.json().settings).toEqual({ membersCanCreate: false, membersCanEditOthers: false });
+  const o = await call(s, 'PATCH', '/config/settings', 'owner', { membersCanEditOthers: true });
+  expect(o.json().settings).toEqual({ membersCanCreate: false, membersCanEditOthers: true });
+  expect((await call(s, 'PATCH', '/config/settings', 'owner', { foo: 1 })).statusCode).toBe(400);
+  expect((await call(s, 'PATCH', '/config/settings', 'owner', { membersCanCreate: 'x' })).statusCode).toBe(400);
+  expect((await call(setup2(null), 'PATCH', '/config/settings', 'owner', {})).statusCode).toBe(404);
+});
+
+test('POST /config/members: 管理者は member/viewer を追加できるが admin は 403。上限4で limit_reached。大文字違いは 409', async () => {
+  const c = roleCfg(); c.members = c.members.slice(0, 3);
+  const s = setup2(c);
+  expect((await call(s, 'POST', '/config/members', 'adm', { email: 'n@example.com', role: 'admin' })).statusCode).toBe(403);
+  expect((await call(s, 'POST', '/config/members', 'b', { email: 'n@example.com', role: 'member' })).statusCode).toBe(403);
+  expect((await call(s, 'POST', '/config/members', 'adm', { email: 'bad', role: 'member' })).statusCode).toBe(400);
+  expect((await call(s, 'POST', '/config/members', 'adm', { email: 'B@EXAMPLE.com', role: 'member' })).statusCode).toBe(409);
+  expect((await call(s, 'POST', '/config/members', 'adm', { email: 'Owner@example.com', role: 'member' })).statusCode).toBe(409);
+  const ok = await call(s, 'POST', '/config/members', 'adm', { email: 'n@example.com', role: 'viewer' });
+  expect(ok.statusCode).toBe(201);
+  expect(ok.json().members).toHaveLength(4);
+  const full = await call(s, 'POST', '/config/members', 'owner', { email: 'm@example.com', role: 'member' });
+  expect(full.statusCode).toBe(400);
+  expect(full.json()).toEqual({ error: 'limit_reached' });
+  const o = await call(setup2({ ...c }), 'POST', '/config/members', 'owner', { email: 'n@example.com', role: 'admin' });
+  expect(o.statusCode).toBe(201);
+});
+
+test('POST /config/members は色を nextFreeColor、名前を @ の前で付け、removedMembers にいれば消す', async () => {
+  const c = roleCfg(); c.members = c.members.slice(0, 2);
+  c.removedMembers = [{ email: 'N@example.com', removedAt: new Date().toISOString() }, { email: 'old@example.com', removedAt: '2020-01-01T00:00:00Z' }];
+  const s = setup2(c);
+  const r = await call(s, 'POST', '/config/members', 'owner', { email: ' New.Person@Example.com ', role: 'member' });
+  expect(r.statusCode).toBe(201);
+  const m = r.json().members.at(-1);
+  expect(m).toEqual({ email: 'new.person@example.com', name: 'new.person', color: '#f2994a', calendarIds: [], role: 'member' });
+  const c2 = roleCfg(); c2.members = c2.members.slice(0, 2);
+  c2.removedMembers = [{ email: 'N@example.com', removedAt: new Date().toISOString() }, { email: 'old@example.com', removedAt: '2020-01-01T00:00:00Z' }];
+  const s2 = setup2(c2);
+  const r2 = await call(s2, 'POST', '/config/members', 'owner', { email: 'n@example.com', role: 'member' });
+  expect(r2.json().removedMembers).toEqual([]);
+});
+
+test('PATCH /config/members/:email は canSetRole どおり。%40・大文字違いでも見つかる。自分自身 403、いない人 404', async () => {
+  const s = setup2(roleCfg());
+  const r = await call(s, 'PATCH', '/config/members/B%40EXAMPLE.com', 'owner', { role: 'admin' });
+  expect(r.statusCode).toBe(200);
+  expect(r.json().members.find((m: any) => m.email === 'b@example.com').role).toBe('admin');
+  expect((await call(s, 'PATCH', '/config/members/v@example.com', 'adm', { role: 'admin' })).statusCode).toBe(403);
+  expect((await call(s, 'PATCH', '/config/members/v@example.com', 'v', { role: 'member' })).statusCode).toBe(403);
+  expect((await call(s, 'PATCH', '/config/members/adm@example.com', 'adm', { role: 'member' })).statusCode).toBe(403);
+  expect((await call(s, 'PATCH', '/config/members/owner@example.com', 'adm', { role: 'member' })).statusCode).toBe(403);
+  expect((await call(s, 'PATCH', '/config/members/nobody@example.com', 'owner', { role: 'member' })).statusCode).toBe(404);
+  expect((await call(s, 'PATCH', '/config/members/v@example.com', 'owner', { role: 'owner' })).statusCode).toBe(400);
+  expect((await call(s, 'PATCH', '/config/members/v%40example.com', 'adm', { role: 'member' })).statusCode).toBe(200);
+});
+
+test('DELETE /config/members/:email は canRemove どおり、removedMembers に追加し 90 日超は消す', async () => {
+  const c = roleCfg();
+  c.removedMembers = [{ email: 'old@example.com', removedAt: '2020-01-01T00:00:00Z' }, { email: 'recent@example.com', removedAt: new Date().toISOString() }];
+  const s = setup2(c);
+  expect((await call(s, 'DELETE', '/config/members/adm@example.com', 'adm')).statusCode).toBe(403);
+  expect((await call(s, 'DELETE', '/config/members/adm@example.com', 'b')).statusCode).toBe(403);
+  expect((await call(s, 'DELETE', '/config/members/owner@example.com', 'adm')).statusCode).toBe(403);
+  expect((await call(s, 'DELETE', '/config/members/zzz@example.com', 'adm')).statusCode).toBe(404);
+  const r = await call(s, 'DELETE', '/config/members/V%40Example.com', 'adm');
+  expect(r.statusCode).toBe(200);
+  const j = r.json();
+  expect(j.members.map((m: any) => m.email)).not.toContain('v@example.com');
+  expect(j.removedMembers.map((x: any) => x.email)).toEqual(['recent@example.com', 'v@example.com']);
+  expect(Date.now() - new Date(j.removedMembers[1].removedAt).getTime()).toBeLessThan(10000);
+  expect((await call(s, 'DELETE', '/config/members/adm@example.com', 'owner')).statusCode).toBe(200);
+});
+
+test('POST /notify: 閲覧のみと作成オフのメンバーは 403、作成オンのメンバーは 204', async () => {
+  const s = setup2(roleCfg());
+  const n = { kind: 'created', event: ev };
+  expect((await call(s, 'POST', '/notify', 'v', n)).statusCode).toBe(403);
+  expect((await call(s, 'POST', '/notify', 'b', n)).statusCode).toBe(204);
+  await call(s, 'PATCH', '/config/settings', 'owner', { membersCanCreate: false });
+  expect((await call(s, 'POST', '/notify', 'b', n)).statusCode).toBe(403);
+  expect((await call(s, 'POST', '/notify', 'adm', n)).statusCode).toBe(204);
+});
+
+test('PUT /config はオーナーだけ。role・settings を含む body も受け付ける', async () => {
+  const s = setup2(null);
+  const body = { ...roleCfg(), settings: { membersCanCreate: false, membersCanEditOthers: true }, limits: { maxMembers: 6 }, removedMembers: [{ email: 'x@example.com', removedAt: '2026-01-01T00:00:00Z' }] };
+  expect((await call(s, 'PUT', '/config', 'adm', body)).statusCode).toBe(403);
+  const r = await call(s, 'PUT', '/config', 'owner', body);
+  expect(r.statusCode).toBe(200);
+  expect(r.json().limits).toEqual({ maxMembers: 6 });
+  expect((await call(s, 'PUT', '/config', 'owner', { ...body, role: 'x' })).statusCode).toBe(400);
+});
+
+test('CORS は DELETE を許可する', async () => {
+  const r = await setup2(roleCfg()).app.inject({ method: 'OPTIONS', url: '/config/members/b', headers: { origin: ORIGIN, 'access-control-request-method': 'DELETE' } });
+  expect(r.headers['access-control-allow-methods']).toContain('DELETE');
+});
+
+test('部外者・権限の無い人は、対象の有無や設定の有無に関わらず 403（存在を漏らさない）', async () => {
+  const s = setup2(roleCfg());
+  for (const who of ['out', 'b', 'v']) {
+    expect((await call(s, 'PATCH', '/config/settings', who, { membersCanCreate: false })).statusCode).toBe(403);
+    expect((await call(s, 'POST', '/config/members', who, { email: 'n@example.com', role: 'member' })).statusCode).toBe(403);
+    for (const t of ['v@example.com', 'nobody@example.com']) {
+      expect((await call(s, 'PATCH', `/config/members/${t}`, who, { role: 'member' })).statusCode).toBe(403);
+      expect((await call(s, 'DELETE', `/config/members/${t}`, who)).statusCode).toBe(403);
+    }
+  }
+  expect((await call(s, 'PATCH', '/config/members/nobody@example.com', 'adm', { role: 'member' })).statusCode).toBe(404);
+  expect((await call(s, 'DELETE', '/config/members/nobody@example.com', 'adm')).statusCode).toBe(404);
+  // 設定が無いとき: オーナーだけ 404、他は 403
+  const n = setup2(null);
+  expect((await call(n, 'PATCH', '/config/settings', 'owner', {})).statusCode).toBe(404);
+  for (const who of ['out', 'b']) {
+    expect((await call(n, 'PATCH', '/config/settings', who, {})).statusCode).toBe(403);
+    expect((await call(n, 'POST', '/config/members', who, { email: 'n@example.com', role: 'member' })).statusCode).toBe(403);
+    expect((await call(n, 'PATCH', '/config/members/x@example.com', who, { role: 'member' })).statusCode).toBe(403);
+    expect((await call(n, 'DELETE', '/config/members/x@example.com', who)).statusCode).toBe(403);
+  }
+  expect((await call(n, 'DELETE', '/config/members/x@example.com', 'owner')).statusCode).toBe(404);
+});
+
+test('GET /config は 90 日を過ぎた removedMembers を返さない（ファイルは書き換えない）', async () => {
+  const day = 86400000;
+  const c = roleCfg();
+  c.removedMembers = [
+    { email: 'old@example.com', removedAt: new Date(Date.now() - 91 * day).toISOString() },
+    { email: 'recent@example.com', removedAt: new Date(Date.now() - 89 * day).toISOString() },
+  ];
+  const s = setup2(c);
+  const g = await call(s, 'GET', '/config', 'owner');
+  expect(g.json().removedMembers.map((x: any) => x.email)).toEqual(['recent@example.com']);
+  expect(s.cur!.removedMembers).toHaveLength(2);
 });
