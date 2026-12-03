@@ -19,6 +19,7 @@ import {
   safeStorage,
   session,
   setConfig,
+  applyConfig,
   setConfigResult,
   setForceAccountSelect,
   setFromCache,
@@ -199,7 +200,7 @@ function Gate(props: RouteSectionProps) {
             config={config()!}
             api={calendarApi}
             relay={relay}
-            onShared={setConfig}
+            onShared={applyConfig}
             onFinish={finishJoin}
             onAuthExpired={expire}
           />

@@ -52,7 +52,7 @@ export async function loadRemovedShare(
   setPendingRemoved([]);
   setPendingOwner('');
   const norm = normalizeConfig(config);
-  const current = new Set(norm.members.map((m) => lc(m.email)));
+  const current = new Set([...norm.members.map((m) => lc(m.email)), lc(norm.ownerEmail)]);
   const answered = new Set(readAnswered(storage, me));
   const candidates = norm.removedMembers.map((r) => r.email).filter((e) => !current.has(lc(e)) && !answered.has(lc(e)));
   const mine = norm.members.find((m) => lc(m.email) === lc(me))?.calendarIds ?? [];

@@ -117,6 +117,14 @@ describe('SettingsPage', () => {
     expect(patchMe).not.toHaveBeenCalled();
   });
 
+  test('設定を変えたら、オフライン起動用の控え（cc.config.v1）も新しくなる', async () => {
+    localStorage.clear();
+    setup();
+    vi.spyOn(relay, 'patchSettings').mockImplementation(async (p) => ({ ...config, settings: { ...config.settings!, ...p } }));
+    fireEvent.click(await screen.findByLabelText('メンバーも全体の予定を作れる'));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('cc.config.v1')!).settings.membersCanCreate).toBe(false));
+  });
+
   test.each(['me@example.com', 'adm@example.com'])('コミュニティの設定: %s は切り替えを変えられ patchSettings を呼ぶ', async (who) => {
     setup(who);
     const patch = vi

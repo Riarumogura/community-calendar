@@ -122,7 +122,8 @@ export function buildApp(deps: Deps) {
       const c = await store.read();
       if (!c) return reply.code(isOwner(req.email) ? 404 : 403).send({ error: isOwner(req.email) ? 'not_found' : 'forbidden' });
       if (!findMember(c, req.email) && !isOwner(req.email)) return reply.code(403).send({ error: 'forbidden' });
-      return normalizeConfig(c);
+      const n = normalizeConfig(c);
+      return { ...n, removedMembers: pruneRemoved(n.removedMembers, new Date()) }; // 読むだけ。ファイルは書かない
     });
 
     r.put<{ Body: CommunityConfig }>('/config', { schema: { body: configSchema } }, async (req, reply) => {

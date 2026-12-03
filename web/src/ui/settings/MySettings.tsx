@@ -1,7 +1,7 @@
 import { createSignal, onMount, Show } from 'solid-js';
 import { AuthExpiredError } from '../../google/calendar';
 import { ensureSharing } from '../../google/sharing';
-import { calendarApi, config, relay, session, setConfig } from '../../state/session';
+import { calendarApi, config, relay, session, applyConfig } from '../../state/session';
 import CalendarPicker from '../common/CalendarPicker';
 
 const NAME_MAX = 40;
@@ -43,7 +43,7 @@ export default function MySettings(props: { onAuthExpired: () => void }) {
     const ids = selected();
     try {
       const result = await relay.patchMe({ name: trimmed(), calendarIds: ids });
-      setConfig(result);
+      applyConfig(result);
       setMessage({ text: '保存しました', error: false });
       const self = session()?.email ?? '';
       const others = result.members.filter((m) => m.email.toLowerCase() !== me()).map((m) => m.email);

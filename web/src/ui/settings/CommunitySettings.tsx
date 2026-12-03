@@ -3,7 +3,7 @@ import { can, normalizeConfig, type CommunitySettings as Settings } from '@commu
 import { AuthExpiredError } from '../../google/calendar';
 import { RelayError } from '../../relay/client';
 import { runAclSync } from '../../state/aclSync';
-import { config, relay, session, setConfig } from '../../state/session';
+import { config, relay, session, applyConfig } from '../../state/session';
 
 export const PERMISSION_NOTE =
   '『自分が作った予定だけ』の制限はこのアプリの中だけで有効です。共有カレンダーに書き込める人は、Google カレンダーから直接なら他の人の予定も変更・削除できます';
@@ -38,7 +38,7 @@ export default function CommunitySettings(props: { onAuthExpired: () => void }) 
     setError(null);
     try {
       const result = await relay.patchSettings(patch);
-      setConfig(result);
+      applyConfig(result);
       void runAclSync(result, email()); // オーナーなら反映、管理者なら反映待ち、他は何もしない
     } catch (e) {
       restore();

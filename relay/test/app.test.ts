@@ -358,3 +358,16 @@ test('部外者・権限の無い人は、対象の有無や設定の有無に�
   }
   expect((await call(n, 'DELETE', '/config/members/x@example.com', 'owner')).statusCode).toBe(404);
 });
+
+test('GET /config は 90 日を過ぎた removedMembers を返さない（ファイルは書き換えない）', async () => {
+  const day = 86400000;
+  const c = roleCfg();
+  c.removedMembers = [
+    { email: 'old@example.com', removedAt: new Date(Date.now() - 91 * day).toISOString() },
+    { email: 'recent@example.com', removedAt: new Date(Date.now() - 89 * day).toISOString() },
+  ];
+  const s = setup2(c);
+  const g = await call(s, 'GET', '/config', 'owner');
+  expect(g.json().removedMembers.map((x: any) => x.email)).toEqual(['recent@example.com']);
+  expect(s.cur!.removedMembers).toHaveLength(2);
+});

@@ -25,7 +25,7 @@ function Notice(props: { email: string; onAuthExpired: () => void }) {
     }
     const norm = normalizeConfig(c);
     // 聞いている間に再び追加されていたら外さない
-    if (norm.members.some((m) => m.email.toLowerCase() === props.email)) {
+    if (props.email === norm.ownerEmail.toLowerCase() || norm.members.some((m) => m.email.toLowerCase() === props.email)) {
       setPendingRemoved((l) => l.filter((e) => e !== props.email));
       return;
     }

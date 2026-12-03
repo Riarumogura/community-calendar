@@ -4,7 +4,7 @@ import { AuthExpiredError } from '../../google/calendar';
 import { removeFromUpcomingEvents } from '../../google/sharing';
 import { RelayError } from '../../relay/client';
 import { runAclSync, setAclSyncState } from '../../state/aclSync';
-import { calendarApi, clearSession, relay, setConfig, setSession } from '../../state/session';
+import { calendarApi, clearSession, relay, setConfig, setFromCache, setSession } from '../../state/session';
 import AclStatus from './AclStatus';
 import MembersSection from './MembersSection';
 
@@ -57,6 +57,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   clearSession();
+  setFromCache(false);
 });
 
 describe('MembersSection', () => {
@@ -303,7 +304,7 @@ describe('AclStatus', () => {
   test('失敗すると文言と［もう一度反映する］。押すと runAclSync を再実行', async () => {
     setup();
     setAclSyncState({ status: 'failed', failed: ['x@example.com'] });
-    expect(await screen.findByText('Google の共有設定への反映に失敗しました')).toBeTruthy();
+    expect(await screen.findByText(/Google の共有設定への反映に失敗しました/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'もう一度反映する' }));
     expect(runAclSync).toHaveBeenCalledWith(config, 'me@example.com');
   });
@@ -316,6 +317,30 @@ describe('AclStatus', () => {
     expect(await screen.findByText('Google への反映待ち（オーナーが次に開いたときに反映）')).toBeTruthy();
     setAclSyncState({ status: 'ok', failed: [] });
     await waitFor(() => expect(screen.queryByText(/反映/)).toBeNull());
+  });
+
+  test('反映待ちには、Google から直接なら変更・削除できる場合がある旨が添えられる', async () => {
+    setup('adm@example.com');
+    setAclSyncState({ status: 'pending', failed: [] });
+    expect(await screen.findByText('それまでは、Google カレンダーから直接なら予定を変更・削除できる場合があります')).toBeTruthy();
+  });
+
+  test('失敗した対象のメールを出す（名前が分かれば名前も）', async () => {
+    setup();
+    setAclSyncState({ status: 'failed', failed: ['adm@example.com', 'x@example.com'] });
+    expect(await screen.findByText(/対象: 管理 \(adm@example\.com\), x@example\.com/)).toBeTruthy();
+  });
+
+  test('控えの設定のあいだは［もう一度反映する］を押せない', async () => {
+    setup();
+    setFromCache(true);
+    setAclSyncState({ status: 'failed', failed: ['x@example.com'] });
+    const b = (await screen.findByRole('button', { name: 'もう一度反映する' })) as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+    fireEvent.click(b);
+    expect(runAclSync).not.toHaveBeenCalled();
+    setFromCache(false);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'もう一度反映する' }) as HTMLButtonElement).disabled).toBe(false));
   });
 
   test('メンバーには出ない', () => {

@@ -186,3 +186,16 @@ test('注記は出さない（確認の文と［外す］［残す］だけ）',
   show();
   expect(screen.queryByText(/本人が Google カレンダーで共有をやめるまで/)).toBeNull();
 });
+
+test('オーナーが removedMembers にいて members にいなくても、聞かない（再確認でも外さない）', async () => {
+  const cfg: CommunityConfig = {
+    ...config,
+    ownerEmail: 'Own@Example.com',
+    removedMembers: [{ email: 'own@example.com', removedAt: '2026-11-01T00:00:00.000Z' }],
+  };
+  vi.mocked(calendarApi.listAcl).mockResolvedValue([{ id: 'x', role: 'reader', scope: { type: 'user', value: 'own@example.com' } }] as never);
+  await loadRemovedShare(calendarApi, cfg, 'me@example.com', localStorage);
+  show();
+  expect(screen.queryByRole('button', { name: '外す' })).toBeNull();
+  expect(calendarApi.listAcl).not.toHaveBeenCalled();
+});

@@ -1,9 +1,10 @@
 import { createEffect, For, onCleanup, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import { can, GROUP_COLOR } from '@community-calendar/shared';
+import { can, canSyncAcl, GROUP_COLOR } from '@community-calendar/shared';
 import { orderMembers } from '../../domain/members';
 import { jstDateKey } from '../../domain/time';
 import { AuthExpiredError } from '../../google/calendar';
+import { aclSyncState } from '../../state/aclSync';
 import { flash, setFlash } from '../../state/flash';
 import { highlightedDate, setHighlightedDate, useMonth } from '../../state/monthData';
 import { config, session } from '../../state/session';
@@ -25,6 +26,10 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
   const canCreate = () => {
     const c = config();
     return !!c && can(c, viewer(), 'createEvent');
+  };
+  const aclFailed = () => {
+    const c = config();
+    return !!c && canSyncAcl(c, viewer()) && aclSyncState().status === 'failed';
   };
   const members = () => orderMembers(config()?.members ?? [], viewer());
   const groupColor = () => config()?.groupColor || GROUP_COLOR;
@@ -55,8 +60,8 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
             </span>
           </Show>
           <ReloadButton onClick={() => void m.reload()} busy={m.loading()} />
-          <button type="button" class="month__nav" aria-label="設定" title="設定" onClick={() => navigate('/settings')}>
-            ⚙
+          <button type="button" class="month__nav" aria-label={aclFailed() ? '設定（Google への反映に失敗）' : '設定'} title={aclFailed() ? '設定（Google への反映に失敗）' : '設定'} onClick={() => navigate('/settings')}>
+            ⚙<Show when={aclFailed()}><span class="month__badge" aria-hidden="true">!</span></Show>
           </button>
         </div>
       </header>

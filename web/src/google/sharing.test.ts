@@ -155,6 +155,26 @@ describe('Task3 acl sync / membership', () => {
     expect(r).toEqual({ changed: 0, failed: [] });
   });
 
+  test('syncCommunityAcl: members と removedMembers の両方にいるメールはメンバー優先で、deleteAcl しない', async () => {
+    const cfg = mkCfg();
+    cfg.removedMembers = [{ email: 'MEM@x.com', removedAt: '2026-11-01T00:00:00Z' } as never, { email: 'new@x.com', removedAt: '2026-11-01T00:00:00Z' } as never];
+    const { api, ops } = aclApi([user('mem@x.com', 'reader')]);
+    await syncCommunityAcl(api, cfg, 'me@x.com');
+    expect(api.deleteAcl).not.toHaveBeenCalled();
+    expect(ops).toContain('patch mem@x.com writer');
+    expect(ops).toContain('insert new@x.com reader');
+  });
+
+  test('syncCommunityAcl: ownerEmail が removedMembers にいても、オーナーのメールには一切触らない', async () => {
+    const cfg = mkCfg();
+    cfg.members = cfg.members.filter((m) => m.email !== 'own@x.com');
+    cfg.removedMembers = [{ email: 'OWN@x.com', removedAt: '2026-11-01T00:00:00Z' } as never];
+    const { api, ops } = aclApi([user('own@x.com', 'writer')]);
+    await syncCommunityAcl(api, cfg, 'adm@x.com');
+    expect(ops.filter((o) => /own@x\.com/i.test(o))).toEqual([]);
+    expect(api.deleteAcl).not.toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/own@x\.com/i));
+  });
+
   test('syncCommunityAcl: 1件失敗しても続け failed に返す', async () => {
     const { api, ops } = aclApi([user('gone@x.com', 'reader')], ['Adm@x.com']);
     const r = await syncCommunityAcl(api, mkCfg(), 'me@x.com');

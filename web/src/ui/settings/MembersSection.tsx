@@ -12,7 +12,7 @@ import { removeFromUpcomingEvents } from '../../google/sharing';
 import { env } from '../../env';
 import { RelayError } from '../../relay/client';
 import { runAclSync } from '../../state/aclSync';
-import { calendarApi, config, relay, session, setConfig } from '../../state/session';
+import { calendarApi, config, relay, session, applyConfig } from '../../state/session';
 import ConfirmDialog from '../event/ConfirmDialog';
 
 export const REMOVE_NOTE = 'この人がメンバーに共有しているカレンダーは、本人が Google カレンダーで共有をやめるまで残ります';
@@ -80,7 +80,7 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
     setAdded(false);
     try {
       const result = await relay.addMember(value, newRole());
-      setConfig(result);
+      applyConfig(result);
       void runAclSync(result, me());
       setEmail('');
       setCopied(false);
@@ -113,7 +113,7 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
     setError(null);
     try {
       const result = await relay.setRole(target, role);
-      setConfig(result);
+      applyConfig(result);
       void runAclSync(result, me());
     } catch (e) {
       el.value = saved; // 保存されている値に戻す
@@ -157,7 +157,7 @@ export default function MembersSection(props: { onAuthExpired: () => void }) {
     setError(null);
     try {
       const result = await relay.removeMember(target);
-      setConfig(result);
+      applyConfig(result);
       void runAclSync(result, me());
       await purge(target, name);
     } catch (e) {
