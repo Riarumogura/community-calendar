@@ -12,7 +12,7 @@ import { useMonth } from '../../state/monthData';
 import { calendarApi, config, relay, session } from '../../state/session';
 import { createActionRunner, DELETE_FAILED, removeGroupEvent, updateGroupEvent } from './actions';
 import ConfirmDialog from './ConfirmDialog';
-import EventForm, { ActionNotice, useDraftMonthEvents } from './EventForm';
+import EventForm, { ActionNotice, useDraftEvents } from './EventForm';
 import NotifyCheck, { DISCORD_LABEL, EMAIL_LABEL } from './NotifyCheck';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -70,7 +70,7 @@ export default function EditEventPage() {
     done: () => navigate('/'),
     onConflict: () => void load(),
   });
-  const eventsByEmail = useDraftMonthEvents(m, () => draft()?.startDate);
+  const eventsByEmail = useDraftEvents(m, draft);
 
   async function load() {
     const c = config();

@@ -1,10 +1,10 @@
-import { createEffect, createMemo, For, Show, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { Member } from '@community-calendar/shared';
 import { diffDraft } from '../../domain/diff';
-import { busyAttendees, shiftEndDate, toggleAll, validateDraft, type EventDraft } from '../../domain/eventForm';
-import { jstDateKey } from '../../domain/time';
+import { busyAttendees, draftRange, shiftEndDate, toggleAll, validateDraft, type EventDraft } from '../../domain/eventForm';
+import { jstAt, jstDateKey, monthGrid } from '../../domain/time';
 import type { CalEvent } from '../../domain/types';
-import type { useMonth } from '../../state/monthData';
+import { loadMemberEvents, monthGridEnd, type MonthData, type useMonth } from '../../state/monthData';
 import Avatar from '../common/Avatar';
 import type { ActionRunner } from './actions';
 import './event.css';
@@ -21,20 +21,54 @@ export function isDateKey(s: string | undefined): s is string {
   return !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && jstDateKey(new Date(`${s}T00:00:00+09:00`)) === s;
 }
 
-/** 下書きの日の月を読み込み、メンバーの予定を小文字のメールで引けるようにする（予定ありの判定用） */
-export function useDraftMonthEvents(m: ReturnType<typeof useMonth>, date: () => string | undefined) {
+/** 月の範囲を越えて追加で読むのは、開始からこの長さまで（終了日に遠い日付が入っても読みすぎない） */
+const MAX_LOOKAHEAD_MS = 366 * 24 * 60 * 60 * 1000;
+
+/** 下書きの期間の予定を読み込み、メンバーの予定を小文字のメールで引けるようにする（予定ありの判定用） */
+export function useDraftEvents(m: ReturnType<typeof useMonth>, draft: () => EventDraft | undefined) {
+  const startDate = () => draft()?.startDate;
   createEffect(() => {
-    const d = date();
+    const d = startDate();
     if (!isDateKey(d)) return;
     const [y, mo] = d.split('-').map(Number);
     m.goTo(y, mo);
   });
+
+  // 開始日の月の表示範囲より後まで続く予定は、その先を追加で読む。時刻だけの変更では読み直さない
+  const extraRange = createMemo(
+    () => {
+      const d = draft();
+      const r = d && draftRange(d);
+      if (!r || !isDateKey(d.startDate) || r.end <= r.start) return undefined;
+      const [y, mo] = d.startDate.split('-').map(Number);
+      const from = monthGridEnd(monthGrid(y, mo));
+      const to = jstAt(new Date(Math.min(r.end.getTime(), r.start.getTime() + MAX_LOOKAHEAD_MS)), 24);
+      return r.end > from ? { from, to } : undefined;
+    },
+    undefined,
+    { equals: (a, b) => a?.from.getTime() === b?.from.getTime() && a?.to.getTime() === b?.to.getTime() },
+  );
+  const [extra, setExtra] = createSignal<MonthData['byMember']>({});
+  createEffect(() => {
+    const r = extraRange();
+    setExtra({});
+    if (!r) return;
+    let current = true;
+    onCleanup(() => (current = false));
+    loadMemberEvents(r.from, r.to).then(
+      (byMember) => current && setExtra(byMember),
+      (e: unknown) => console.warn('event: load beyond the month failed', e),
+    );
+  });
+
   return createMemo(() => {
-    const d = date();
+    const d = startDate();
     const md = m.data();
     const out: Record<string, CalEvent[]> = {};
     if (!isDateKey(d) || !md || `${md.year}-${String(md.month).padStart(2, '0')}` !== d.slice(0, 7)) return out;
-    for (const [email, entry] of Object.entries(md.byMember)) out[lower(email)] = entry.events;
+    for (const [email, entry] of Object.entries(md.byMember)) {
+      out[lower(email)] = [...entry.events, ...(extra()[email]?.events ?? [])];
+    }
     return out;
   });
 }

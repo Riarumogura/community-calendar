@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
 import type { CommunityConfig } from '@community-calendar/shared';
 import { setFlash } from '../../state/flash';
@@ -24,14 +24,14 @@ const config: CommunityConfig = {
 const EMAIL_LABEL = '参加者に Google からメールでも知らせる';
 const DISCORD_LABEL = 'Discord のチャンネルにもお知らせする';
 
-function setup() {
+function setup(date = '2030-12-12') {
   vi.spyOn(calendarApi, 'listEvents').mockResolvedValue([]);
   const insert = vi
     .spyOn(calendarApi, 'insertGroupEvent')
     .mockResolvedValue({ id: 'new', iCalUID: 'new@google.com', etag: '"1"', start: {}, end: {} });
   const notify = vi.spyOn(relay, 'notify').mockResolvedValue(true);
   const history = createMemoryHistory();
-  history.set({ value: '/event/new?date=2030-12-12' });
+  history.set({ value: `/event/new?date=${date}` });
   render(() => (
     <MemoryRouter history={history}>
       <Route path="/event/new" component={NewEventPage} />
@@ -141,5 +141,61 @@ describe('NewEventPage', () => {
     expect(screen.queryByRole('button', { name: '作成する' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '戻る' }));
     expect(await screen.findByText('月表示')).toBeTruthy();
+  });
+});
+
+describe('NewEventPage: 読み込んだ月の範囲を越える予定の「この時間に予定あり」', () => {
+  // 2026年10月の月表示は 10/31(土) で終わるので、11/1 の予定は月の読み込みに入らない
+  const nov1 = {
+    id: 'work',
+    iCalUID: 'work@google.com',
+    etag: '"1"',
+    start: { dateTime: '2026-11-01T01:00:00+09:00' },
+    end: { dateTime: '2026-11-01T03:00:00+09:00' },
+  };
+  const type = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
+  const aRow = () => screen.getByRole('checkbox', { name: 'A' }).closest('.ev-member')!;
+
+  test('終了日までの予定を追加で読んで判定する', async () => {
+    setup('2026-10-31');
+    vi.mocked(calendarApi.listEvents).mockImplementation(async (cal, min, max) =>
+      cal === 'a@example.com' && min < new Date(nov1.end.dateTime) && max > new Date(nov1.start.dateTime) ? [nov1] : [],
+    );
+    expect(aRow().textContent).not.toContain('この時間に予定あり');
+    type('終了日', '2026-11-01');
+    type('終了時刻', '02:00');
+    await waitFor(() => expect(aRow().textContent).toContain('この時間に予定あり'));
+    // 終了日を戻せば消える
+    type('終了日', '2026-10-31');
+    type('終了時刻', '23:00');
+    await waitFor(() => expect(aRow().textContent).not.toContain('この時間に予定あり'));
+  });
+
+  test('読み込んだ範囲に収まるなら追加で読まない。遠い終了日でも読むのは開始から366日まで', async () => {
+    setup('2026-10-30');
+    const list = vi.mocked(calendarApi.listEvents);
+    await waitFor(() => expect(list).toHaveBeenCalledWith('a@example.com', expect.any(Date), new Date('2026-11-01T00:00:00+09:00')));
+    const calls = list.mock.calls.length;
+    type('終了日', '2026-10-31');
+    await Promise.resolve();
+    expect(list.mock.calls.length).toBe(calls);
+    type('終了日', '2099-01-01');
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(calls));
+    const latest = Math.max(...list.mock.calls.map((c) => c[2].getTime()));
+    expect(latest).toBeLessThanOrEqual(new Date('2027-11-02T00:00:00+09:00').getTime());
+  });
+
+  test('追加の読み込みに失敗しても、予定は作れる', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { insert } = setup('2026-10-31');
+    vi.mocked(calendarApi.listEvents).mockImplementation(async (_cal, min) => {
+      if (min >= new Date('2026-11-01T00:00:00+09:00')) throw new AuthExpiredError('Calendar API 401');
+      return [];
+    });
+    type('タイトル', '夜更かし');
+    type('終了日', '2026-11-01');
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: '作成する' }));
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
   });
 });
