@@ -5,8 +5,9 @@ import { TZ, jstDateKey } from './time';
 
 export type EventDraft = {
   title: string;
-  date: string; // 'YYYY-MM-DD'
+  startDate: string; // 'YYYY-MM-DD'
   startTime: string; // 'HH:mm'
+  endDate: string;
   endTime: string;
   attendeeEmails: string[];
 };
@@ -23,15 +24,23 @@ function parseJst(date: string, time: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function range(d: EventDraft): { start: Date; end: Date } | null {
-  const start = parseJst(d.date, d.startTime);
-  const end = parseJst(d.date, d.endTime);
+/** 下書きの開始・終了の瞬間。入力の途中などで解釈できなければ null */
+export function draftRange(d: EventDraft): { start: Date; end: Date } | null {
+  const start = parseJst(d.startDate, d.startTime);
+  const end = parseJst(d.endDate, d.endTime);
   return start && end ? { start, end } : null;
+}
+
+/** 開始日を prevStart から nextStart に変えたときの終了日（同じ日数だけ動かす）。終了日が空なら開始日に合わせる */
+export function shiftEndDate(prevStart: string, nextStart: string, endDate: string): string {
+  const utc = (date: string) => new Date(`${date}T00:00:00Z`).getTime();
+  const t = new Date(utc(endDate) + utc(nextStart) - utc(prevStart));
+  return Number.isNaN(t.getTime()) ? nextStart : t.toISOString().slice(0, 10);
 }
 
 export function validateDraft(d: EventDraft): { ok: true } | { ok: false; reason: 'title' | 'time' | 'attendees' } {
   if (d.title.trim() === '') return { ok: false, reason: 'title' };
-  const r = range(d);
+  const r = draftRange(d);
   if (!r || r.end.getTime() <= r.start.getTime()) return { ok: false, reason: 'time' };
   if (d.attendeeEmails.length === 0) return { ok: false, reason: 'attendees' };
   return { ok: true };
@@ -43,7 +52,7 @@ export function busyAttendees(
   eventsByEmail: Record<string, CalEvent[]>,
   excludeICalUID?: string,
 ): string[] {
-  const r = range(d);
+  const r = draftRange(d);
   if (!r) return [];
   return d.attendeeEmails.filter((email) =>
     (eventsByEmail[email] ?? []).some(
@@ -70,8 +79,9 @@ function jstHm(date: Date): string {
 export function draftFromGroupEvent(e: GroupEvent): EventDraft {
   return {
     title: e.title,
-    date: jstDateKey(e.start),
+    startDate: jstDateKey(e.start),
     startTime: jstHm(e.start),
+    endDate: jstDateKey(e.end),
     endTime: jstHm(e.end),
     attendeeEmails: e.attendees.map((a) => a.email),
   };

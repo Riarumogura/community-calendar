@@ -7,7 +7,7 @@ import { jstDateKey } from '../../domain/time';
 import { useMonth } from '../../state/monthData';
 import { calendarApi, config, relay, session } from '../../state/session';
 import { createActionRunner, createGroupEvent } from './actions';
-import EventForm, { ActionNotice, isDateKey, useDraftMonthEvents } from './EventForm';
+import EventForm, { ActionNotice, isDateKey, useDraftEvents } from './EventForm';
 import NotifyCheck, { DISCORD_LABEL, EMAIL_LABEL } from './NotifyCheck';
 
 /** 全体の予定を作る。?date=YYYY-MM-DD があればその日、無ければ今日（JST） */
@@ -24,16 +24,18 @@ export default function NewEventPage() {
 
   const raw = search.date;
   const date = Array.isArray(raw) ? raw[0] : raw;
+  const initialDate = isDateKey(date) ? date : jstDateKey(new Date());
   const [draft, setDraft] = createSignal<EventDraft>({
     title: '',
-    date: isDateKey(date) ? date : jstDateKey(new Date()),
+    startDate: initialDate,
     startTime: '19:00',
+    endDate: initialDate,
     endTime: '21:00',
     attendeeEmails: viewer() ? [viewer().toLowerCase()] : [],
   });
   const [sendEmail, setSendEmail] = createSignal(false);
   const [notifyDiscord, setNotifyDiscord] = createSignal(false);
-  const eventsByEmail = useDraftMonthEvents(m, () => draft().date);
+  const eventsByEmail = useDraftEvents(m, draft);
   const runner = createActionRunner({ reload: () => void m.reload(), done: () => navigate('/') });
 
   function submit() {

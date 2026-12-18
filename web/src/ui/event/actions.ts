@@ -41,8 +41,8 @@ function uniqueLower(emails: string[]): string[] {
 function toInput(d: EventDraft, actorEmail: string): GroupEventInput {
   return {
     title: d.title.trim(),
-    start: new Date(`${d.date}T${d.startTime}:00+09:00`),
-    end: new Date(`${d.date}T${d.endTime}:00+09:00`),
+    start: new Date(`${d.startDate}T${d.startTime}:00+09:00`),
+    end: new Date(`${d.endDate}T${d.endTime}:00+09:00`),
     attendeeEmails: uniqueLower(d.attendeeEmails),
     updatedBy: actorEmail,
   };

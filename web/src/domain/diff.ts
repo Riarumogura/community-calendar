@@ -1,4 +1,5 @@
-import type { EventDraft } from './eventForm';
+import { formatRange, formatRangeChange } from '@community-calendar/shared';
+import { draftRange, type EventDraft } from './eventForm';
 
 export type Change =
   | { kind: 'title'; from: string; to: string }
@@ -6,27 +7,20 @@ export type Change =
   | { kind: 'added'; emails: string[] }
   | { kind: 'removed'; emails: string[] };
 
-const WEEKDAYS = '日月火水木金土';
+const WHEN = ['startDate', 'startTime', 'endDate', 'endTime'] as const;
 
-/** 'YYYY-MM-DD' を 'M/D(曜)' にする（暦の計算のみで端末のタイムゾーンに依存しない） */
-function mdWeekday(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return `${m}/${d}(${WEEKDAYS[w]})`;
-}
-
-function timeText(d: EventDraft, withDate: boolean): string {
-  const hm = `${d.startTime}–${d.endTime}`;
-  return withDate ? `${mdWeekday(d.date)} ${hm}` : hm;
+/** 日時の変更前・変更後。入力の途中で解釈できない側は空にする */
+function timeChange(before: EventDraft, after: EventDraft): { from: string; to: string } {
+  const b = draftRange(before);
+  const a = draftRange(after);
+  if (b && a) return formatRangeChange(b, a);
+  return { from: b ? formatRange(b.start, b.end) : '', to: a ? formatRange(a.start, a.end) : '' };
 }
 
 export function diffDraft(before: EventDraft, after: EventDraft): Change[] {
   const changes: Change[] = [];
   if (before.title !== after.title) changes.push({ kind: 'title', from: before.title, to: after.title });
-  if (before.date !== after.date || before.startTime !== after.startTime || before.endTime !== after.endTime) {
-    const withDate = before.date !== after.date;
-    changes.push({ kind: 'time', from: timeText(before, withDate), to: timeText(after, withDate) });
-  }
+  if (WHEN.some((k) => before[k] !== after[k])) changes.push({ kind: 'time', ...timeChange(before, after) });
   const lower = (xs: string[]) => new Set(xs.map((x) => x.toLowerCase()));
   const b = lower(before.attendeeEmails);
   const a = lower(after.attendeeEmails);

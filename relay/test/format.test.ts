@@ -83,3 +83,21 @@ test('行頭の - もエスケープする', () => {
   );
   expect(out).toContain('｜\\- a｜');
 });
+
+test('formatNotify 作成・削除: 日付をまたぐ予定は終了にも日付を付ける', () => {
+  const event = { title: '年越し', start: '2026-12-31T22:00:00+09:00', end: '2027-01-01T05:00:00+09:00', attendeeEmails: ['a'] };
+  expect(formatNotify({ kind: 'created', event }, 'はやと', nameOf, URL)).toBe(
+    '📅 はやとさんが全体の予定を作成しました｜年越し｜12/31(木) 22:00–1/1(金) 05:00｜参加: A｜' + URL,
+  );
+  expect(formatNotify({ kind: 'deleted', event }, 'はやと', nameOf, URL)).toBe(
+    '🗑️ はやとさんが全体の予定を削除しました｜年越し｜12/31(木) 22:00–1/1(金) 05:00',
+  );
+});
+
+test('formatNotify 変更: 終了日だけが変わったときも両方の日付で書く', () => {
+  const before = { title: '旅行', start: '2026-12-26T13:00:00+09:00', end: '2026-12-26T17:00:00+09:00', attendeeEmails: ['a'] };
+  const after = { ...before, end: '2026-12-27T17:00:00+09:00' };
+  expect(formatNotify({ kind: 'updated', before, after }, 'はやと', nameOf, URL)).toBe(
+    '✏️ はやとさんが全体の予定を変更しました｜旅行｜12/26(土)｜時刻: 12/26(土) 13:00–17:00 → 12/26(土) 13:00–12/27(日) 17:00｜' + URL,
+  );
+});

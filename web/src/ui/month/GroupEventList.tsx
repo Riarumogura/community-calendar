@@ -1,28 +1,11 @@
 import { For, Show } from 'solid-js';
-import { TZDate } from '@date-fns/tz';
-import type { Member } from '@community-calendar/shared';
+import { dateText, formatRange, type Member } from '@community-calendar/shared';
 import { isEnded } from '../../domain/eventForm';
 import type { GroupEvent } from '../../domain/normalize';
-import { TZ, jstDateKey } from '../../domain/time';
 import Avatar from '../common/Avatar';
 
-const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 const UNKNOWN_COLOR = '#9aa0a6';
-const pad = (n: number) => String(n).padStart(2, '0');
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-/** '12/12(土)' */
-function dateLabel(d: Date): string {
-  const t = new TZDate(d.getTime(), TZ);
-  return `${t.getMonth() + 1}/${t.getDate()}(${DOW[t.getDay()]})`;
-}
-
-/** 'HH:mm'。翌日の 0:00 ちょうどに終わる予定は '24:00' と書く */
-function hm(d: Date, startedOn?: Date): string {
-  const t = new TZDate(d.getTime(), TZ);
-  if (startedOn && t.getHours() === 0 && t.getMinutes() === 0 && jstDateKey(d) > jstDateKey(startedOn)) return '24:00';
-  return `${pad(t.getHours())}:${pad(t.getMinutes())}`;
-}
 
 /** 月表示の下の「○月の全体の予定」一覧 */
 export default function GroupEventList(props: {
@@ -80,7 +63,7 @@ export default function GroupEventList(props: {
                     classList={{ 'gev-row--ended': ended() }}
                     onClick={() => props.onOpen(e)}
                   >
-                    <span class="gev-date">{dateLabel(e.start)}</span>
+                    <span class="gev-date">{dateText(e.start)}</span>
                     <span class="gev-bar" aria-hidden="true" />
                     <span class="gev-body" style={{ 'min-width': '0' }}>
                       <span
@@ -91,7 +74,7 @@ export default function GroupEventList(props: {
                         {e.title}
                       </span>
                       <span class="gev-meta">
-                        <span class="gev-time">{`${hm(e.start)}–${hm(e.end, e.start)}`}</span>
+                        <span class="gev-time">{formatRange(e.start, e.end, false)}</span>
                         <span class="gev-tag" classList={{ 'gev-tag--me': joined(e) }}>
                           {joined(e) ? '参加' : '不参加'}
                         </span>

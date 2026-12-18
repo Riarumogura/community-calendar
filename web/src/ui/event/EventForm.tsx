@@ -1,48 +1,74 @@
-import { createEffect, createMemo, For, Show, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { Member } from '@community-calendar/shared';
 import { diffDraft } from '../../domain/diff';
-import { busyAttendees, toggleAll, validateDraft, type EventDraft } from '../../domain/eventForm';
-import { jstDateKey } from '../../domain/time';
+import { busyAttendees, draftRange, shiftEndDate, toggleAll, validateDraft, type EventDraft } from '../../domain/eventForm';
+import { jstAt, jstDateKey, monthGrid } from '../../domain/time';
 import type { CalEvent } from '../../domain/types';
-import type { useMonth } from '../../state/monthData';
+import { loadMemberEvents, monthGridEnd, type MonthData, type useMonth } from '../../state/monthData';
 import Avatar from '../common/Avatar';
 import type { ActionRunner } from './actions';
 import './event.css';
 
 const REASON_TEXT = {
   title: 'タイトルを入力してください',
-  time: '終了時刻は開始時刻より後にしてください',
+  time: '終了日時は開始日時より後にしてください',
   attendees: '参加メンバーを1人以上選んでください',
 } as const;
-const WEEKDAYS = '日月火水木金土';
 const lower = (s: string) => s.toLowerCase();
-
-/** 'YYYY-MM-DD' を 'M/D(曜)' に */
-export function mdWeekday(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  if (!y || !m || !d) return date;
-  return `${m}/${d}(${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
-}
 
 /** 実在する 'YYYY-MM-DD' か */
 export function isDateKey(s: string | undefined): s is string {
   return !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && jstDateKey(new Date(`${s}T00:00:00+09:00`)) === s;
 }
 
-/** 下書きの日の月を読み込み、メンバーの予定を小文字のメールで引けるようにする（予定ありの判定用） */
-export function useDraftMonthEvents(m: ReturnType<typeof useMonth>, date: () => string | undefined) {
+/** 月の範囲を越えて追加で読むのは、開始からこの長さまで（終了日に遠い日付が入っても読みすぎない） */
+const MAX_LOOKAHEAD_MS = 366 * 24 * 60 * 60 * 1000;
+
+/** 下書きの期間の予定を読み込み、メンバーの予定を小文字のメールで引けるようにする（予定ありの判定用） */
+export function useDraftEvents(m: ReturnType<typeof useMonth>, draft: () => EventDraft | undefined) {
+  const startDate = () => draft()?.startDate;
   createEffect(() => {
-    const d = date();
+    const d = startDate();
     if (!isDateKey(d)) return;
     const [y, mo] = d.split('-').map(Number);
     m.goTo(y, mo);
   });
+
+  // 開始日の月の表示範囲より後まで続く予定は、その先を追加で読む。時刻だけの変更では読み直さない
+  const extraRange = createMemo(
+    () => {
+      const d = draft();
+      const r = d && draftRange(d);
+      if (!r || !isDateKey(d.startDate) || r.end <= r.start) return undefined;
+      const [y, mo] = d.startDate.split('-').map(Number);
+      const from = monthGridEnd(monthGrid(y, mo));
+      const to = jstAt(new Date(Math.min(r.end.getTime(), r.start.getTime() + MAX_LOOKAHEAD_MS)), 24);
+      return r.end > from ? { from, to } : undefined;
+    },
+    undefined,
+    { equals: (a, b) => a?.from.getTime() === b?.from.getTime() && a?.to.getTime() === b?.to.getTime() },
+  );
+  const [extra, setExtra] = createSignal<MonthData['byMember']>({});
+  createEffect(() => {
+    const r = extraRange();
+    setExtra({});
+    if (!r) return;
+    let current = true;
+    onCleanup(() => (current = false));
+    loadMemberEvents(r.from, r.to).then(
+      (byMember) => current && setExtra(byMember),
+      (e: unknown) => console.warn('event: load beyond the month failed', e),
+    );
+  });
+
   return createMemo(() => {
-    const d = date();
+    const d = startDate();
     const md = m.data();
     const out: Record<string, CalEvent[]> = {};
     if (!isDateKey(d) || !md || `${md.year}-${String(md.month).padStart(2, '0')}` !== d.slice(0, 7)) return out;
-    for (const [email, entry] of Object.entries(md.byMember)) out[lower(email)] = entry.events;
+    for (const [email, entry] of Object.entries(md.byMember)) {
+      out[lower(email)] = [...entry.events, ...(extra()[email]?.events ?? [])];
+    }
     return out;
   });
 }
@@ -116,12 +142,32 @@ export default function EventForm(props: {
     const v = validity();
     return v.ok ? undefined : REASON_TEXT[v.reason];
   };
-  const changed = () => !props.before || diffDraft(props.before, { ...props.draft, title: props.draft.title.trim() }).length > 0;
+  const diff = createMemo(() =>
+    props.before ? diffDraft(props.before, { ...props.draft, title: props.draft.title.trim() }) : [],
+  );
+  const changed = () => !props.before || diff().length > 0;
   const titleChanged = () => !!props.before && props.draft.title.trim() !== props.before.title;
-  const dateChanged = () => !!props.before && props.draft.date !== props.before.date;
-  const startChanged = () => !!props.before && props.draft.startTime !== props.before.startTime;
-  const endChanged = () => !!props.before && props.draft.endTime !== props.before.endTime;
-  const timeChanged = () => startChanged() || endChanged();
+  const timeBefore = () => diff().find((c) => c.kind === 'time')?.from;
+
+  // 開始日がいったん空になっても、最後に正しかった開始日からのずれで終了日を動かす
+  const lastStartDate = createMemo<string>(
+    (prev) => (isDateKey(props.draft.startDate) ? props.draft.startDate : prev),
+    props.draft.startDate,
+  );
+  function setStartDate(startDate: string) {
+    set(isDateKey(startDate) ? { startDate, endDate: shiftEndDate(lastStartDate(), startDate, props.draft.endDate) } : { startDate });
+  }
+
+  const whenInput = (type: 'date' | 'time', label: string, key: 'startDate' | 'startTime' | 'endDate' | 'endTime') => (
+    <input
+      type={type}
+      step={type === 'time' ? '300' : undefined}
+      aria-label={label}
+      classList={{ 'is-changed': !!props.before && props.draft[key] !== props.before[key] }}
+      value={props.draft[key]}
+      onInput={(e) => (key === 'startDate' ? setStartDate(e.currentTarget.value) : set({ [key]: e.currentTarget.value }))}
+    />
+  );
   const allOn = () => all().length > 0 && all().every((e) => selected().has(e));
 
   return (
@@ -139,46 +185,21 @@ export default function EventForm(props: {
         <p class="ev-before">変更前: {props.before!.title}</p>
       </Show>
 
-      <label class="field">
-        <span class="ev-label">日付</span>
-        <input
-          type="date"
-          classList={{ 'is-changed': dateChanged() }}
-          value={props.draft.date}
-          onInput={(e) => set({ date: e.currentTarget.value })}
-        />
-      </label>
-      <Show when={dateChanged()}>
-        <p class="ev-before">変更前: {mdWeekday(props.before!.date)}</p>
-      </Show>
-
-      <div class="ev-times">
-        <label class="field">
-          <span class="ev-label">開始</span>
-          <input
-            type="time"
-            step="300"
-            classList={{ 'is-changed': startChanged() }}
-            value={props.draft.startTime}
-            onInput={(e) => set({ startTime: e.currentTarget.value })}
-          />
-        </label>
-        <label class="field">
-          <span class="ev-label">終了</span>
-          <input
-            type="time"
-            step="300"
-            classList={{ 'is-changed': endChanged() }}
-            value={props.draft.endTime}
-            onInput={(e) => set({ endTime: e.currentTarget.value })}
-          />
-        </label>
+      <div class="ev-field">
+        <span class="ev-label">開始</span>
+        <div class="ev-when">
+          {whenInput('date', '開始日', 'startDate')}
+          {whenInput('time', '開始時刻', 'startTime')}
+        </div>
       </div>
-      <Show when={timeChanged()}>
-        <p class="ev-before">
-          変更前: {props.before!.startTime}–{props.before!.endTime}
-        </p>
-      </Show>
+      <div class="ev-field">
+        <span class="ev-label">終了</span>
+        <div class="ev-when">
+          {whenInput('date', '終了日', 'endDate')}
+          {whenInput('time', '終了時刻', 'endTime')}
+        </div>
+      </div>
+      <Show when={timeBefore()}>{(t) => <p class="ev-before">変更前: {t()}</p>}</Show>
 
       <div class="ev-label">参加メンバー</div>
       <button type="button" class="ev-all" classList={{ 'is-on': allOn() }} onClick={toggleEveryone}>

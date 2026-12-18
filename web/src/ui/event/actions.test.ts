@@ -18,8 +18,9 @@ const config: CommunityConfig = {
 
 const draft: EventDraft = {
   title: '  ボドゲ会 ',
-  date: '2026-12-12',
+  startDate: '2026-12-12',
   startTime: '19:00',
+  endDate: '2026-12-12',
   endTime: '23:00',
   attendeeEmails: ['Me@Example.com', 'a@example.com', 'me@example.com'],
 };
@@ -108,8 +109,9 @@ test('updateGroupEvent: notify は updated で before/after を送る', async ()
   const { relay, deps, calls } = fakes();
   const after: EventDraft = {
     title: '忘年会の買い出し',
-    date: '2026-12-26',
+    startDate: '2026-12-26',
     startTime: '14:00',
+    endDate: '2026-12-26',
     endTime: '18:00',
     attendeeEmails: ['me@example.com', 'a@example.com'],
   };
@@ -180,4 +182,17 @@ test('notifyDiscord=false なら書き込みだけで notify を呼ばず ok:tru
   expect(await removeGroupEvent(deps, before, quiet)).toEqual({ ok: true, discordOk: true });
   expect(calls).toEqual(['insert', 'patch', 'delete']);
   expect(relay.notify).not.toHaveBeenCalled();
+});
+
+test('createGroupEvent: 日付をまたぐ予定は、開始日・終了日それぞれの日時で書き込み・投稿する', async () => {
+  const { api, relay, deps } = fakes();
+  const overnight = { ...draft, startDate: '2026-12-31', startTime: '22:00', endDate: '2027-01-01', endTime: '05:00' };
+  await createGroupEvent(deps, overnight, 'me@example.com', { sendEmail: false, notifyDiscord: true });
+  expect(api.insertGroupEvent.mock.calls[0][1]).toMatchObject({
+    start: new Date('2026-12-31T22:00:00+09:00'),
+    end: new Date('2027-01-01T05:00:00+09:00'),
+  });
+  expect(relay.notify.mock.calls[0][0]).toMatchObject({
+    event: { start: '2026-12-31T22:00:00+09:00', end: '2027-01-01T05:00:00+09:00' },
+  });
 });

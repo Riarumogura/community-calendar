@@ -302,9 +302,9 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: '予定を作る' })).toBeTruthy();
     expect(getEvent).not.toHaveBeenCalled();
-    expect((screen.getByLabelText('日付') as HTMLInputElement).value).toBe('2030-12-12');
-    expect((screen.getByLabelText('開始') as HTMLInputElement).value).toBe('19:00');
-    expect((screen.getByLabelText('終了') as HTMLInputElement).value).toBe('21:00');
+    expect((screen.getByLabelText('開始日') as HTMLInputElement).value).toBe('2030-12-12');
+    expect((screen.getByLabelText('開始時刻') as HTMLInputElement).value).toBe('19:00');
+    expect((screen.getByLabelText('終了時刻') as HTMLInputElement).value).toBe('21:00');
     expect((screen.getByLabelText('タイトル') as HTMLInputElement).value).toBe('');
     expect((screen.getByRole('checkbox', { name: 'me' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('checkbox', { name: 'b' }) as HTMLInputElement).checked).toBe(false);

@@ -150,3 +150,10 @@ test('GroupEventList: canCreate=false なら一覧にも空の月にも［＋ �
   expect(screen.getByText('この月の全体の予定はまだありません')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
 });
+
+test('GroupEventList: 日付をまたぐ予定は終了にも日付を付ける', () => {
+  setup([ge('trip', '温泉旅行', '2026-12-19T10:00:00+09:00', '2026-12-20T17:00:00+09:00', [['me@example.com']])]);
+  const row = rowOf('温泉旅行');
+  expect(within(row).getByText('12/19(土)')).toBeTruthy();
+  expect(within(row).getByText('10:00–12/20(日) 17:00')).toBeTruthy();
+});

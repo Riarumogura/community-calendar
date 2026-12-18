@@ -20,12 +20,13 @@ export type MonthApi = Pick<ReturnType<typeof createCalendarApi>, 'listEvents'>;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** 表示範囲（monthGrid の全日）の予定を、共有カレンダーと各メンバーのカレンダーから並行して読む */
-export async function loadMonth(api: MonthApi, config: CommunityConfig, year: number, month: number): Promise<MonthData> {
-  const days = monthGrid(year, month);
-  const timeMin = days[0];
-  const timeMax = jstAt(days[days.length - 1], 24);
-
+/** 期間内の予定を、共有カレンダーと各メンバーのカレンダーから並行して読む。groups が null なら共有カレンダーを読めなかった */
+async function loadRange(
+  api: MonthApi,
+  config: CommunityConfig,
+  timeMin: Date,
+  timeMax: Date,
+): Promise<{ byMember: MonthData['byMember']; groups: GroupEvent[] | null }> {
   const sharedP = api.listEvents(config.communityCalendarId, timeMin, timeMax);
   const memberPs = config.members.map((m) =>
     Promise.all(
@@ -53,17 +54,37 @@ export async function loadMonth(api: MonthApi, config: CommunityConfig, year: nu
         : { events: [], error: true };
   });
 
+  if (shared.status === 'rejected') {
+    console.warn('month: shared calendar failed', shared.reason);
+    return { byMember, groups: null };
+  }
+  return { byMember, groups: allGroups };
+}
+
+/** 月表示の範囲（monthGrid の全日）の終わり */
+export const monthGridEnd = (days: Date[]): Date => jstAt(days[days.length - 1], 24);
+
+/** 表示範囲（monthGrid の全日）の予定を読む */
+export async function loadMonth(api: MonthApi, config: CommunityConfig, year: number, month: number): Promise<MonthData> {
+  const days = monthGrid(year, month);
+  const { byMember, groups: all } = await loadRange(api, config, days[0], monthGridEnd(days));
+
   const prefix = `${year}-${pad(month)}-`;
-  const groups = allGroups
-    .filter((g) => jstDateKey(g.start).startsWith(prefix))
+  const monthStart = new Date(`${prefix}01T00:00:00+09:00`);
+  // この月に始まる予定と、前の月から続いている予定
+  const groups = (all ?? [])
+    .filter((g) => jstDateKey(g.start).startsWith(prefix) || (g.start < monthStart && g.end > monthStart))
     .sort((a, b) => a.start.getTime() - b.start.getTime());
 
   const data: MonthData = { year, month, days, byMember, groups };
-  if (shared.status === 'rejected') {
-    console.warn('month: shared calendar failed', shared.reason);
-    data.groupsError = true;
-  }
+  if (!all) data.groupsError = true;
   return data;
+}
+
+/** 期間内のメンバーごとの予定（月表示の範囲を越える予定の「予定あり」の判定用） */
+export async function loadMemberEvents(timeMin: Date, timeMax: Date): Promise<MonthData['byMember']> {
+  const c = config();
+  return c ? (await loadRange(calendarApi, c, timeMin, timeMax)).byMember : {};
 }
 
 // 月表示・日の詳細・予定の作成/変更で同じ状態を使うため、モジュールで1つだけ持つ

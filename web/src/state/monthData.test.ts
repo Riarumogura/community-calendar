@@ -107,6 +107,18 @@ describe('loadMonth', () => {
   });
 });
 
+test('loadMonth: 月をまたぐ全体の予定は、かかっている両方の月の一覧に出る。翌月 0:00 ちょうどに終わる予定は翌月に出ない', async () => {
+  const shared = [
+    g('overnight', '2026-12-31T22:00:00+09:00', '2027-01-01T05:00:00+09:00', ['me@example.com']),
+    g('midnight', '2026-12-31T20:00:00+09:00', '2027-01-01T00:00:00+09:00', ['me@example.com']),
+    g('january', '2027-01-03T10:00:00+09:00', '2027-01-03T12:00:00+09:00', ['me@example.com']),
+  ];
+  const listEvents = vi.fn(async (calendarId: string) => (calendarId === 'group-1' ? shared : []));
+  const ids = async (y: number, m: number) => (await loadMonth({ listEvents }, config, y, m)).groups.map((x) => x.id);
+  expect(await ids(2026, 12)).toEqual(['midnight', 'overnight']);
+  expect(await ids(2027, 1)).toEqual(['overnight', 'january']);
+});
+
 describe('useMonth', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
