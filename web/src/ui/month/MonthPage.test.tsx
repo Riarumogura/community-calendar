@@ -3,6 +3,7 @@ import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
 import type { CommunityConfig } from '@community-calendar/shared';
 import { setFlash } from '../../state/flash';
 import { resetMonth } from '../../state/monthData';
+import { setAclSyncState } from '../../state/aclSync';
 import { calendarApi, clearSession, setConfig, setSession } from '../../state/session';
 import MonthPage from './MonthPage';
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   setConfig(config);
 });
 afterEach(() => {
+  setAclSyncState({ status: 'idle', failed: [] });
   cleanup();
   vi.restoreAllMocks();
   clearSession();
@@ -69,4 +71,42 @@ describe('MonthPage', () => {
     fireEvent.click(reloadButton());
     expect(list.mock.calls.length).toBe(n);
   });
+
+  test('MonthPage: 閲覧のみ・作成オフのメンバーには［＋ 予定を作る］が出ない', async () => {
+    setConfig({
+      ...config,
+      ownerEmail: 'owner@example.com',
+      members: config.members.map((m) => (m.email === 'me@example.com' ? { ...m, role: 'viewer' as const } : m)),
+    });
+    setup();
+    await screen.findByRole('heading', { name: /月の全体の予定/ });
+    expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
+    cleanup();
+    setConfig({
+      ...config,
+      ownerEmail: 'owner@example.com',
+      settings: { membersCanCreate: false, membersCanEditOthers: false },
+      members: config.members.map((m) => (m.email === 'me@example.com' ? { ...m, role: 'member' as const } : m)),
+    });
+    setup();
+    await screen.findByRole('heading', { name: /月の全体の予定/ });
+    expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
+  });
+});
+
+test('ACL 同期の失敗はオーナーの歯車に印と aria-label で出る。正常時は「設定」', async () => {
+  setup();
+  expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();
+  setAclSyncState({ status: 'failed', failed: ['b@example.com'] });
+  const b = await screen.findByRole('button', { name: '設定（Google への反映に失敗）' });
+  expect(b.textContent).toContain('!');
+  setAclSyncState({ status: 'ok', failed: [] });
+  expect(await screen.findByRole('button', { name: '設定' })).toBeTruthy();
+});
+
+test('同期を担当しない人（メンバー）の歯車には失敗の印を出さない', async () => {
+  setSession({ accessToken: 'tok', expiresAt: Date.now() + 3_600_000, email: 'b@example.com', name: 'ビー' });
+  setup();
+  setAclSyncState({ status: 'failed', failed: [] });
+  expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();
 });

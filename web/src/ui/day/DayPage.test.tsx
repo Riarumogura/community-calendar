@@ -205,4 +205,20 @@ describe('DayPage', () => {
     await screen.findByText('ランチ');
     expect(document.querySelector('.day-now')).toBeNull();
   });
+
+  test('DayPage: 閲覧のみ・作成オフのメンバーには［＋ 予定を作る］が出ない', async () => {
+    const me = (role: 'viewer' | 'member') => ({
+      ...config,
+      ownerEmail: 'owner@example.com',
+      settings: { membersCanCreate: false, membersCanEditOthers: false },
+      members: config.members.map((m) => (m.email === 'me@example.com' ? { ...m, role } : m)),
+    });
+    for (const role of ['viewer', 'member'] as const) {
+      setConfig(me(role));
+      setup();
+      await screen.findByText('ランチ');
+      expect(screen.queryByRole('button', { name: '＋ 予定を作る' })).toBeNull();
+      cleanup();
+    }
+  });
 });

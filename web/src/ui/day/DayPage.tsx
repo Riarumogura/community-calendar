@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { TZDate } from '@date-fns/tz';
-import { GROUP_COLOR, type Member } from '@community-calendar/shared';
+import { can, GROUP_COLOR, type Member } from '@community-calendar/shared';
 import { orderMembers } from '../../domain/members';
 import { jstAt, jstDateKey, jstDayStart, TZ } from '../../domain/time';
 import type { CalEvent } from '../../domain/types';
@@ -34,6 +34,10 @@ export default function DayPage(props: { onAuthExpired: () => void }) {
   const m = useMonth();
   const day = createMemo(() => parseDate(params.date));
   const viewer = () => session()?.email ?? '';
+  const canCreate = () => {
+    const c = config();
+    return !!c && can(c, viewer(), 'createEvent');
+  };
   const members = () => orderMembers(config()?.members ?? [], viewer());
   const groupColor = () => config()?.groupColor || GROUP_COLOR;
   const authExpired = () => m.error() instanceof AuthExpiredError;
@@ -103,13 +107,15 @@ export default function DayPage(props: { onAuthExpired: () => void }) {
                   <Timeline day={d()} members={members()} byMember={md().byMember} groupColor={groupColor()} />
                 )}
               </Show>
-              <button
-                type="button"
-                class="day__create primary"
-                onClick={() => navigate(`/event/new?date=${jstDateKey(d())}`)}
-              >
-                ＋ 予定を作る
-              </button>
+              <Show when={canCreate()}>
+                <button
+                  type="button"
+                  class="day__create primary"
+                  onClick={() => navigate(`/event/new?date=${jstDateKey(d())}`)}
+                >
+                  ＋ 予定を作る
+                </button>
+              </Show>
             </>
           );
         }}

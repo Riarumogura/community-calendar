@@ -135,10 +135,35 @@ export function createCalendarApi(
       return r.items ?? [];
     },
 
-    async insertAcl(calendarId: string, email: string, role: 'reader' | 'writer'): Promise<void> {
+    async insertAcl(calendarId: string, email: string, role: 'reader' | 'writer' | 'owner'): Promise<void> {
       await request(`/calendars/${enc(calendarId)}/acl?sendNotifications=false`, {
         method: 'POST',
         body: { role, scope: { type: 'user', value: email } },
+      });
+    },
+
+    async patchAcl(calendarId: string, email: string, role: 'reader' | 'writer' | 'owner'): Promise<void> {
+      await request(`/calendars/${enc(calendarId)}/acl/${enc(`user:${email}`)}?sendNotifications=false`, {
+        method: 'PATCH',
+        body: { role },
+      });
+    },
+
+    async deleteAcl(calendarId: string, email: string): Promise<void> {
+      await request(`/calendars/${enc(calendarId)}/acl/${enc(`user:${email}`)}`, {
+        method: 'DELETE',
+        okStatuses: [404, 410],
+      });
+    },
+
+    /** 参加者だけを差し替える（If-Match なし・通知なし） */
+    async patchAttendees(calendarId: string, eventId: string, attendeeEmails: string[], updatedBy: string): Promise<void> {
+      await request(`/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=none`, {
+        method: 'PATCH',
+        body: {
+          attendees: attendeeEmails.map((email) => ({ email })),
+          extendedProperties: { shared: { ccUpdatedBy: updatedBy } },
+        },
       });
     },
 

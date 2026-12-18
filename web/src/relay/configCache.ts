@@ -13,6 +13,13 @@ function readCache(storage: Storage | undefined): CommunityConfig | null {
   }
 }
 
+/** 中継の応答で設定が変わったとき、控えも更新する（オフライン起動で古い役割が出ないように）。書き込み失敗は無視 */
+export function writeConfigCache(storage: Storage | undefined, config: CommunityConfig): void {
+  try {
+    storage?.setItem(KEY, JSON.stringify(config));
+  } catch { /* 控えの書き込み失敗は無視 */ }
+}
+
 /** 中継から設定を取り、控えを更新する。中継に届かないときだけ控えを返す。storage が使えない端末では控えなし */
 export async function loadConfigWithCache(
   client: Pick<RelayClient, 'getConfig'>,

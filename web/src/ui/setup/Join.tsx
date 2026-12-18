@@ -1,9 +1,10 @@
-import { createSignal, For, Match, onMount, Show, Switch } from 'solid-js';
+import { createSignal, Match, onMount, Show, Switch } from 'solid-js';
 import type { CommunityConfig } from '@community-calendar/shared';
 import type { Session } from '../../google/auth';
 import { AuthExpiredError, ForbiddenError, type createCalendarApi } from '../../google/calendar';
 import { ensureSharing } from '../../google/sharing';
 import type { RelayClient } from '../../relay/client';
+import CalendarPicker from '../common/CalendarPicker';
 
 type CalendarApi = ReturnType<typeof createCalendarApi>;
 type OwnedCalendar = Awaited<ReturnType<CalendarApi['listOwnedCalendars']>>[number];
@@ -20,14 +21,14 @@ export default function Join(props: {
   onFinish: () => void;
   onAuthExpired?: () => void;
 }) {
-  const [selected, setSelected] = createSignal<Set<string>>(new Set());
+  const [selected, setSelected] = createSignal<string[]>([]);
   const [calendars, setCalendars] = createSignal<OwnedCalendar[] | null>(null);
   const [loadFailed, setLoadFailed] = createSignal(false);
   onMount(async () => {
     try {
       // コミュニティ共有カレンダーは作成者が所有するが、個人の予定ではないので選ばせない
       const list = (await props.api.listOwnedCalendars()).filter((c) => c.id !== props.config.communityCalendarId);
-      setSelected(new Set(list.filter((c) => c.primary).map((c) => c.id)));
+      setSelected(list.filter((c) => c.primary).map((c) => c.id));
       setCalendars(list);
     } catch (e) {
       if (e instanceof AuthExpiredError && props.onAuthExpired) props.onAuthExpired();
@@ -40,15 +41,7 @@ export default function Join(props: {
 
   const me = () => props.session.email.toLowerCase();
   const others = () => props.config.members.filter((m) => m.email.toLowerCase() !== me()).map((m) => m.email);
-  // 一覧の並び順で返す
-  const selectedIds = () => (calendars() ?? []).filter((c) => selected().has(c.id)).map((c) => c.id);
-
-  function toggle(id: string, on: boolean) {
-    const next = new Set(selected());
-    if (on) next.add(id);
-    else next.delete(id);
-    setSelected(next);
-  }
+  const selectedIds = () => selected();
 
   async function share() {
     const ids = selectedIds();
@@ -104,18 +97,7 @@ export default function Join(props: {
           </Match>
           <Match when={calendars()}>
             {(list) => (
-              <For each={list()}>
-                {(c) => (
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      checked={selected().has(c.id)}
-                      onChange={(e) => toggle(c.id, e.currentTarget.checked)}
-                    />
-                    <span>{c.primary ? `${c.summary}（メイン）` : c.summary}</span>
-                  </label>
-                )}
-              </For>
+              <CalendarPicker calendars={list()} selected={selected()} onChange={setSelected} />
             )}
           </Match>
         </Switch>

@@ -34,7 +34,7 @@ export type GroupEvent = {
 };
 
 /** Google の時刻（dateTime は任意のオフセット、date は JST の 0 時として扱う） */
-function parseWhen(w: { dateTime?: string; date?: string }): Date {
+export function parseWhen(w: { dateTime?: string; date?: string }): Date {
   if (w.dateTime) return new Date(w.dateTime);
   return new Date(`${w.date}T00:00:00+09:00`);
 }

@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { TZDate } from '@date-fns/tz';
+import { canEditEvent } from '@community-calendar/shared';
 import { describeChanges, diffDraft } from '../../domain/diff';
 import { draftFromGroupEvent, isEnded, type EventDraft } from '../../domain/eventForm';
 import { orderMembers } from '../../domain/members';
@@ -121,6 +122,12 @@ export default function EditEventPage() {
     const g = ev();
     return !!g && isEnded(g, new Date());
   };
+  const canEdit = () => {
+    const c = config();
+    const g = ev();
+    return !!c && !!g && canEditEvent(c, viewer(), g.creatorEmail);
+  };
+  const readOnly = () => ended() || !canEdit();
   const changes = () => {
     const b = before();
     const d = draft();
@@ -131,9 +138,9 @@ export default function EditEventPage() {
     <main class="ev">
       <header class="ev__head">
         <button type="button" class="ev__back" onClick={back}>
-          {ended() || state() !== 'ready' ? '戻る' : 'キャンセル'}
+          {readOnly() || state() !== 'ready' ? '戻る' : 'キャンセル'}
         </button>
-        <h1>{ended() ? '予定' : '予定を編集'}</h1>
+        <h1>{readOnly() ? '予定' : '予定を編集'}</h1>
       </header>
       <Switch>
         <Match when={state() === 'notFound'}>
@@ -166,10 +173,10 @@ export default function EditEventPage() {
               </div>
               <Meta ev={g()} nameOf={nameOf} />
               <Show
-                when={!ended()}
+                when={!readOnly()}
                 fallback={
                   <>
-                    <EndedView ev={g()} nameOf={nameOf} />
+                    <EndedView ev={g()} nameOf={nameOf} ended={ended()} />
                     <ActionNotice runner={runner} />
                   </>
                 }
@@ -188,9 +195,11 @@ export default function EditEventPage() {
                   <ActionNotice runner={runner} />
                 </EventForm>
               </Show>
-              <button type="button" class="ev-delete" disabled={runner.busy()} onClick={() => openDialog('delete')}>
-                全員の予定から削除
-              </button>
+              <Show when={canEdit()}>
+                <button type="button" class="ev-delete" disabled={runner.busy()} onClick={() => openDialog('delete')}>
+                  全員の予定から削除
+                </button>
+              </Show>
               <Show when={dialog() === 'save'}>
                 <ConfirmDialog
                   title={`「${g().title}」の変更を保存しますか？`}
@@ -242,7 +251,7 @@ function Meta(props: { ev: GroupEvent; nameOf: (email: string) => string }) {
 }
 
 /** 終わった予定は編集できない。内容の表示だけ */
-function EndedView(props: { ev: GroupEvent; nameOf: (email: string) => string }) {
+function EndedView(props: { ev: GroupEvent; nameOf: (email: string) => string; ended: boolean }) {
   const d = () => draftFromGroupEvent(props.ev);
   return (
     <>
@@ -256,7 +265,7 @@ function EndedView(props: { ev: GroupEvent; nameOf: (email: string) => string })
         <dt>参加</dt>
         <dd>{props.ev.attendees.map((a) => props.nameOf(a.email)).join('・')}</dd>
       </dl>
-      <p class="ev-info">終わった予定は編集できません</p>
+      <p class="ev-info">{props.ended ? '終わった予定は編集できません' : 'この予定を変更する権限がありません'}</p>
     </>
   );
 }

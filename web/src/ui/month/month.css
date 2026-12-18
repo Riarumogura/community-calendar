@@ -28,6 +28,21 @@ button.month__nav {
   color: #4f7cff;
   background: #ffffff;
   border: none;
+  position: relative;
+}
+
+.month__badge {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  min-width: 14px;
+  height: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  color: #ffffff;
+  background: #e5484d;
+  border-radius: 7px;
 }
 
 .month__status {

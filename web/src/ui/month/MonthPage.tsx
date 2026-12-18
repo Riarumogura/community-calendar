@@ -1,12 +1,14 @@
 import { createEffect, For, onCleanup, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import { GROUP_COLOR } from '@community-calendar/shared';
+import { can, canSyncAcl, GROUP_COLOR } from '@community-calendar/shared';
 import { orderMembers } from '../../domain/members';
 import { jstDateKey } from '../../domain/time';
 import { AuthExpiredError } from '../../google/calendar';
+import { aclSyncState } from '../../state/aclSync';
 import { flash, setFlash } from '../../state/flash';
 import { highlightedDate, setHighlightedDate, useMonth } from '../../state/monthData';
 import { config, session } from '../../state/session';
+import RemovedShareNotices from '../common/RemovedShareNotice';
 import Legend from '../common/Legend';
 import ReloadButton from '../common/ReloadButton';
 import DayCell from './DayCell';
@@ -21,6 +23,14 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
   const m = useMonth();
   const navigate = useNavigate();
   const viewer = () => session()?.email ?? '';
+  const canCreate = () => {
+    const c = config();
+    return !!c && can(c, viewer(), 'createEvent');
+  };
+  const aclFailed = () => {
+    const c = config();
+    return !!c && canSyncAcl(c, viewer()) && aclSyncState().status === 'failed';
+  };
   const members = () => orderMembers(config()?.members ?? [], viewer());
   const groupColor = () => config()?.groupColor || GROUP_COLOR;
   const authExpired = () => m.error() instanceof AuthExpiredError;
@@ -50,8 +60,12 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
             </span>
           </Show>
           <ReloadButton onClick={() => void m.reload()} busy={m.loading()} />
+          <button type="button" class="month__nav" aria-label={aclFailed() ? '設定（Google への反映に失敗）' : '設定'} title={aclFailed() ? '設定（Google への反映に失敗）' : '設定'} onClick={() => navigate('/settings')}>
+            ⚙<Show when={aclFailed()}><span class="month__badge" aria-hidden="true">!</span></Show>
+          </button>
         </div>
       </header>
+      <RemovedShareNotices onAuthExpired={props.onAuthExpired} />
       <Show when={flash()}>
         {(f) => (
           <p class="error" role="status">
@@ -120,6 +134,7 @@ export default function MonthPage(props: { onAuthExpired: () => void }) {
                 members={members()}
                 viewerEmail={viewer()}
                 now={new Date()}
+                canCreate={canCreate()}
                 onCreate={() => navigate('/event/new')}
                 onOpen={(e) => {
                   setHighlightedDate(jstDateKey(e.start));
