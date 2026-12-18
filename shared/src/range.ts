@@ -28,3 +28,14 @@ export function formatRange(start: Date, end: Date, withDate = true): string {
   if (spansDays(start, end)) return `${from}–${dateText(end)} ${hm(end)}`;
   return `${from}–${endsAtMidnight(start, end) ? '24:00' : hm(end)}`;
 }
+
+type Range = { start: Date; end: Date };
+
+/** 変更前と変更後の日時。開始日が同じで、どちらもまたがなければ時刻だけで書く */
+export function formatRangeChange(before: Range, after: Range): { from: string; to: string } {
+  const withDate =
+    dayNumber(before.start) !== dayNumber(after.start) ||
+    spansDays(before.start, before.end) ||
+    spansDays(after.start, after.end);
+  return { from: formatRange(before.start, before.end, withDate), to: formatRange(after.start, after.end, withDate) };
+}

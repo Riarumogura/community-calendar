@@ -16,8 +16,9 @@ const members: Member[] = [
 
 const base: EventDraft = {
   title: 'ボドゲ会',
-  date: '2026-12-12',
+  startDate: '2026-12-12',
   startTime: '19:00',
+  endDate: '2026-12-12',
   endTime: '23:00',
   attendeeEmails: ['me@example.com'],
 };
@@ -109,10 +110,10 @@ test('EventForm: 参加者0人・タイトル空・終了が開始以前なら�
   fireEvent.input(screen.getByLabelText('タイトル'), { target: { value: 'ボドゲ会' } });
   expect(submit().disabled).toBe(false);
 
-  fireEvent.input(screen.getByLabelText('終了'), { target: { value: '19:00' } });
+  fireEvent.input(screen.getByLabelText('終了時刻'), { target: { value: '19:00' } });
   expect(submit().disabled).toBe(true);
-  expect(screen.getByText('終了時刻は開始時刻より後にしてください')).toBeTruthy();
-  fireEvent.input(screen.getByLabelText('終了'), { target: { value: '21:00' } });
+  expect(screen.getByText('終了日時は開始日時より後にしてください')).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('終了時刻'), { target: { value: '21:00' } });
   expect(submit().disabled).toBe(false);
 
   fireEvent.click(box('自分'));
@@ -120,4 +121,37 @@ test('EventForm: 参加者0人・タイトル空・終了が開始以前なら�
   expect(screen.getByText('参加メンバーを1人以上選んでください')).toBeTruthy();
   fireEvent.click(submit());
   expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const type = (label: string, value: string) => fireEvent.input(field(label), { target: { value } });
+
+test('EventForm: 開始と終了それぞれに日付と時刻があり、日付をまたぐ予定を作れる', () => {
+  const { draft, submit } = setup();
+  expect([field('開始日').value, field('開始時刻').value]).toEqual(['2026-12-12', '19:00']);
+  expect([field('終了日').value, field('終了時刻').value]).toEqual(['2026-12-12', '23:00']);
+  type('終了時刻', '02:00');
+  expect(submit().disabled).toBe(true);
+  type('終了日', '2026-12-13');
+  expect(submit().disabled).toBe(false);
+  expect(draft()).toMatchObject({ startDate: '2026-12-12', startTime: '19:00', endDate: '2026-12-13', endTime: '02:00' });
+});
+
+test('EventForm: 開始日を変えると終了日も同じ日数だけ動く。終了日を変えても開始日は動かない', () => {
+  const { draft } = setup();
+  type('開始日', '2026-12-31');
+  expect(draft()).toMatchObject({ startDate: '2026-12-31', endDate: '2026-12-31' });
+  type('終了日', '2027-01-02');
+  expect(draft()).toMatchObject({ startDate: '2026-12-31', endDate: '2027-01-02' });
+  type('開始日', '2027-01-01');
+  expect(draft()).toMatchObject({ startDate: '2027-01-01', endDate: '2027-01-03' });
+});
+
+test('EventForm: 開始日をいったん空にして選び直しても、終了日が置き去りにならない', () => {
+  const { draft, submit } = setup();
+  type('開始日', '');
+  expect(submit().disabled).toBe(true);
+  type('開始日', '2026-12-05');
+  expect(draft()).toMatchObject({ startDate: '2026-12-05', endDate: '2026-12-05' });
+  expect(submit().disabled).toBe(false);
 });

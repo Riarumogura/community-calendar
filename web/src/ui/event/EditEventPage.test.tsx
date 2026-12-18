@@ -91,8 +91,8 @@ const saveButton = () => screen.getByRole('button', { name: '変更を保存' })
 
 async function editTimesAndMembers() {
   await screen.findByDisplayValue('忘年会の買い出し');
-  fireEvent.input(screen.getByLabelText('開始'), { target: { value: '14:00' } });
-  fireEvent.input(screen.getByLabelText('終了'), { target: { value: '18:00' } });
+  fireEvent.input(screen.getByLabelText('開始時刻'), { target: { value: '14:00' } });
+  fireEvent.input(screen.getByLabelText('終了時刻'), { target: { value: '18:00' } });
   fireEvent.click(box('自分'));
   fireEvent.click(box('C'));
 }
@@ -122,8 +122,8 @@ describe('EditEventPage', () => {
     expect(screen.queryByText(/^変更前/)).toBeNull();
 
     await editTimesAndMembers();
-    expect(screen.getByLabelText('開始').classList.contains('is-changed')).toBe(true);
-    expect(screen.getByLabelText('終了').classList.contains('is-changed')).toBe(true);
+    expect(screen.getByLabelText('開始時刻').classList.contains('is-changed')).toBe(true);
+    expect(screen.getByLabelText('終了時刻').classList.contains('is-changed')).toBe(true);
     expect(screen.getByLabelText('タイトル').classList.contains('is-changed')).toBe(false);
     expect(screen.getByText('変更前: 13:00–17:00')).toBeTruthy();
     expect(within(rowOf('自分')).getByText('追加')).toBeTruthy();
@@ -141,18 +141,18 @@ describe('EditEventPage', () => {
   test('EditEventPage: 開始だけ変えたら開始の欄だけに印が付く', async () => {
     setup();
     await screen.findByDisplayValue('忘年会の買い出し');
-    fireEvent.input(screen.getByLabelText('開始'), { target: { value: '14:00' } });
-    expect(screen.getByLabelText('開始').classList.contains('is-changed')).toBe(true);
-    expect(screen.getByLabelText('終了').classList.contains('is-changed')).toBe(false);
+    fireEvent.input(screen.getByLabelText('開始時刻'), { target: { value: '14:00' } });
+    expect(screen.getByLabelText('開始時刻').classList.contains('is-changed')).toBe(true);
+    expect(screen.getByLabelText('終了時刻').classList.contains('is-changed')).toBe(false);
     expect(screen.getByText('変更前: 13:00–17:00')).toBeTruthy();
   });
 
   test('EditEventPage: 終了だけ変えたら終了の欄だけに印が付く', async () => {
     setup();
     await screen.findByDisplayValue('忘年会の買い出し');
-    fireEvent.input(screen.getByLabelText('終了'), { target: { value: '18:00' } });
-    expect(screen.getByLabelText('開始').classList.contains('is-changed')).toBe(false);
-    expect(screen.getByLabelText('終了').classList.contains('is-changed')).toBe(true);
+    fireEvent.input(screen.getByLabelText('終了時刻'), { target: { value: '18:00' } });
+    expect(screen.getByLabelText('開始時刻').classList.contains('is-changed')).toBe(false);
+    expect(screen.getByLabelText('終了時刻').classList.contains('is-changed')).toBe(true);
     expect(screen.getByText('変更前: 13:00–17:00')).toBeTruthy();
   });
 
@@ -201,7 +201,7 @@ describe('EditEventPage', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存する' }));
     expect(await screen.findByText('他のメンバーが先に変更しました。最新の内容を読み込みます')).toBeTruthy();
     expect(await screen.findByDisplayValue('買い出し（場所変更）')).toBeTruthy();
-    expect((screen.getByLabelText('開始') as HTMLInputElement).value).toBe('13:00');
+    expect((screen.getByLabelText('開始時刻') as HTMLInputElement).value).toBe('13:00');
     expect(box('自分').checked).toBe(false);
     expect(saveButton().disabled).toBe(true);
     expect(notify).not.toHaveBeenCalled();
@@ -353,7 +353,7 @@ describe('EditEventPage', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存する' }));
     expect(await screen.findByText('ログインの有効期限が切れました')).toBeTruthy();
     // 入力は残っている（ログイン画面に移らない）
-    expect((screen.getByLabelText('開始') as HTMLInputElement).value).toBe('14:00');
+    expect((screen.getByLabelText('開始時刻') as HTMLInputElement).value).toBe('14:00');
     expect(box('自分').checked).toBe(true);
     expect(history.get()).toBe('/event/ev1');
 
@@ -400,5 +400,54 @@ describe('EditEventPage', () => {
     setup('ev1', { ev1: kaidashi({ creator: { email: 'me@example.com' } }) });
     expect(await screen.findByText('この予定を変更する権限がありません')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '全員の予定から削除' })).toBeNull();
+  });
+});
+
+describe('EditEventPage: 日付をまたぐ予定', () => {
+  const overnight = kaidashi({
+    start: { dateTime: '2030-12-31T22:00:00+09:00' },
+    end: { dateTime: '2031-01-01T02:00:00+09:00' },
+  });
+
+  test('開いてタイトルだけ変えて保存でき、日時は変わらない', async () => {
+    const { patch } = setup('ev1', { ev1: overnight });
+    await screen.findByDisplayValue('忘年会の買い出し');
+    expect((screen.getByLabelText('終了日') as HTMLInputElement).value).toBe('2031-01-01');
+    fireEvent.input(screen.getByLabelText('タイトル'), { target: { value: '年越し' } });
+    fireEvent.click(saveButton());
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    expect(patch.mock.calls[0][3]).toMatchObject({
+      title: '年越し',
+      start: new Date('2030-12-31T22:00:00+09:00'),
+      end: new Date('2031-01-01T02:00:00+09:00'),
+    });
+  });
+
+  test('終了日を変えると、終了日の欄に印が付き、変更前と確認に両方の日付が出る', async () => {
+    setup();
+    await screen.findByDisplayValue('忘年会の買い出し');
+    fireEvent.input(screen.getByLabelText('終了日'), { target: { value: '2030-12-27' } });
+    expect(screen.getByLabelText('終了日').classList.contains('is-changed')).toBe(true);
+    expect(screen.getByLabelText('開始日').classList.contains('is-changed')).toBe(false);
+    expect(screen.getByText('変更前: 12/26(木) 13:00–17:00')).toBeTruthy();
+    fireEvent.click(saveButton());
+    expect(within(screen.getByRole('dialog')).getByRole('listitem').textContent).toBe(
+      '時刻 12/26(木) 13:00–17:00 → 12/26(木) 13:00–12/27(金) 17:00（参加者全員のカレンダーで変わります）',
+    );
+  });
+
+  test('編集できないときの表示でも、終了に日付を付ける', async () => {
+    setup('old', { old: kaidashi({ start: { dateTime: '2020-12-12T22:00:00+09:00' }, end: { dateTime: '2020-12-13T02:00:00+09:00' } }) });
+    expect(await screen.findByText('12/12(土) 22:00–12/13(日) 02:00')).toBeTruthy();
+  });
+
+  test('Google 側で作った終日の予定は、表示と削除だけ', async () => {
+    setup('ev1', { ev1: kaidashi({ start: { date: '2030-12-26' }, end: { date: '2030-12-27' } }) });
+    expect(
+      await screen.findByText('終日の予定はこのアプリでは編集できません。Google カレンダーで変更してください'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '変更を保存' })).toBeNull();
+    expect(screen.getByRole('button', { name: '全員の予定から削除' })).toBeTruthy();
   });
 });

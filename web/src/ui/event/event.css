@@ -94,14 +94,22 @@
   margin: -8px 0 12px;
 }
 
-.ev-times {
+.ev-field {
+  margin-bottom: 12px;
+}
+
+.ev-when {
   display: flex;
   gap: 8px;
 }
 
-.ev-times > label {
-  flex: 1;
-  min-width: 0;
+/* 日付は「2026/12/12」が入るよう、時刻より広くする */
+.ev-when > input[type='date'] {
+  flex: 3;
+}
+
+.ev-when > input[type='time'] {
+  flex: 2;
 }
 
 button.ev-all {

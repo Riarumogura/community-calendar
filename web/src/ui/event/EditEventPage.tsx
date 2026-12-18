@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { TZDate } from '@date-fns/tz';
-import { canEditEvent } from '@community-calendar/shared';
+import { canEditEvent, formatRange } from '@community-calendar/shared';
 import { describeChanges, diffDraft } from '../../domain/diff';
 import { draftFromGroupEvent, isEnded, type EventDraft } from '../../domain/eventForm';
 import { orderMembers } from '../../domain/members';
@@ -12,7 +12,7 @@ import { useMonth } from '../../state/monthData';
 import { calendarApi, config, relay, session } from '../../state/session';
 import { createActionRunner, DELETE_FAILED, removeGroupEvent, updateGroupEvent } from './actions';
 import ConfirmDialog from './ConfirmDialog';
-import EventForm, { ActionNotice, mdWeekday, useDraftMonthEvents } from './EventForm';
+import EventForm, { ActionNotice, useDraftMonthEvents } from './EventForm';
 import NotifyCheck, { DISCORD_LABEL, EMAIL_LABEL } from './NotifyCheck';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -70,7 +70,7 @@ export default function EditEventPage() {
     done: () => navigate('/'),
     onConflict: () => void load(),
   });
-  const eventsByEmail = useDraftMonthEvents(m, () => draft()?.date);
+  const eventsByEmail = useDraftMonthEvents(m, () => draft()?.startDate);
 
   async function load() {
     const c = config();
@@ -127,7 +127,12 @@ export default function EditEventPage() {
     const g = ev();
     return !!c && !!g && canEditEvent(c, viewer(), g.creatorEmail);
   };
-  const readOnly = () => ended() || !canEdit();
+  const readOnly = () => ended() || !canEdit() || !!ev()?.allDay;
+  const readOnlyReason = () => {
+    if (ended()) return '終わった予定は編集できません';
+    if (!canEdit()) return 'この予定を変更する権限がありません';
+    return '終日の予定はこのアプリでは編集できません。Google カレンダーで変更してください';
+  };
   const changes = () => {
     const b = before();
     const d = draft();
@@ -176,7 +181,7 @@ export default function EditEventPage() {
                 when={!readOnly()}
                 fallback={
                   <>
-                    <EndedView ev={g()} nameOf={nameOf} ended={ended()} />
+                    <ReadOnlyView ev={g()} nameOf={nameOf} reason={readOnlyReason()} />
                     <ActionNotice runner={runner} />
                   </>
                 }
@@ -250,22 +255,19 @@ function Meta(props: { ev: GroupEvent; nameOf: (email: string) => string }) {
   );
 }
 
-/** 終わった予定は編集できない。内容の表示だけ */
-function EndedView(props: { ev: GroupEvent; nameOf: (email: string) => string; ended: boolean }) {
-  const d = () => draftFromGroupEvent(props.ev);
+/** 編集できない予定の内容と、その理由 */
+function ReadOnlyView(props: { ev: GroupEvent; nameOf: (email: string) => string; reason: string }) {
   return (
     <>
       <dl class="ev-ro">
         <dt>タイトル</dt>
         <dd>{props.ev.title}</dd>
         <dt>日時</dt>
-        <dd>
-          {mdWeekday(d().date)} {d().startTime}–{d().endTime}
-        </dd>
+        <dd>{formatRange(props.ev.start, props.ev.end)}</dd>
         <dt>参加</dt>
         <dd>{props.ev.attendees.map((a) => props.nameOf(a.email)).join('・')}</dd>
       </dl>
-      <p class="ev-info">{props.ended ? '終わった予定は編集できません' : 'この予定を変更する権限がありません'}</p>
+      <p class="ev-info">{props.reason}</p>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { dateText, formatRange, spansDays, type GroupEventSummary, type NotifyPayload } from '@community-calendar/shared';
+import { dateText, formatRange, formatRangeChange, type GroupEventSummary, type NotifyPayload } from '@community-calendar/shared';
 
 const dateRange = (e: GroupEventSummary) => formatRange(new Date(e.start), new Date(e.end));
 
@@ -25,8 +25,8 @@ export function formatNotify(
   const parts = [`✏️ ${actor}さんが全体の予定を変更しました`, esc(after.title), dateText(as)];
   if (before.title !== after.title) parts.push(`タイトル: ${esc(before.title)} → ${esc(after.title)}`);
   if (bs.getTime() !== as.getTime() || be.getTime() !== ae.getTime()) {
-    const withDate = dateText(bs) !== dateText(as) || spansDays(bs, be) || spansDays(as, ae);
-    parts.push(`時刻: ${formatRange(bs, be, withDate)} → ${formatRange(as, ae, withDate)}`);
+    const { from, to } = formatRangeChange({ start: bs, end: be }, { start: as, end: ae });
+    parts.push(`時刻: ${from} → ${to}`);
   }
   const was = new Set(before.attendeeEmails);
   const now = new Set(after.attendeeEmails);

@@ -31,6 +31,7 @@ export type GroupEvent = {
   creatorEmail: string;
   updatedBy: string | null;
   updated: Date;
+  allDay?: true; // Google 側で作った終日の予定（このアプリでは作らない）
 };
 
 /** Google の時刻（dateTime は任意のオフセット、date は JST の 0 時として扱う） */
@@ -38,6 +39,8 @@ export function parseWhen(w: { dateTime?: string; date?: string }): Date {
   if (w.dateTime) return new Date(w.dateTime);
   return new Date(`${w.date}T00:00:00+09:00`);
 }
+
+const isAllDay = (e: GApiEvent) => e.start.date !== undefined && e.start.dateTime === undefined;
 
 const sameEmail = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -60,7 +63,7 @@ export function toCalEvent(
     title: e.summary ?? null,
     start: parseWhen(e.start),
     end: parseWhen(e.end),
-    allDay: e.start.date !== undefined && e.start.dateTime === undefined,
+    allDay: isAllDay(e),
     busy: e.transparency !== 'transparent',
     declined,
     group: opts.group,
@@ -82,6 +85,7 @@ export function toGroupEvent(e: GApiEvent): GroupEvent {
     creatorEmail: e.creator?.email ?? '',
     updatedBy: e.extendedProperties?.shared?.ccUpdatedBy ?? null,
     updated: new Date(e.updated ?? 0),
+    ...(isAllDay(e) ? { allDay: true as const } : {}),
   };
 }
 

@@ -24,16 +24,18 @@ export default function NewEventPage() {
 
   const raw = search.date;
   const date = Array.isArray(raw) ? raw[0] : raw;
+  const initialDate = isDateKey(date) ? date : jstDateKey(new Date());
   const [draft, setDraft] = createSignal<EventDraft>({
     title: '',
-    date: isDateKey(date) ? date : jstDateKey(new Date()),
+    startDate: initialDate,
     startTime: '19:00',
+    endDate: initialDate,
     endTime: '21:00',
     attendeeEmails: viewer() ? [viewer().toLowerCase()] : [],
   });
   const [sendEmail, setSendEmail] = createSignal(false);
   const [notifyDiscord, setNotifyDiscord] = createSignal(false);
-  const eventsByEmail = useDraftMonthEvents(m, () => draft().date);
+  const eventsByEmail = useDraftMonthEvents(m, () => draft().startDate);
   const runner = createActionRunner({ reload: () => void m.reload(), done: () => navigate('/') });
 
   function submit() {

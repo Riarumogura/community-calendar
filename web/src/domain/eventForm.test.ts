@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import type { CalEvent } from './types';
 import type { GroupEvent } from './normalize';
-import { busyAttendees, draftFromGroupEvent, isEnded, toggleAll, validateDraft, type EventDraft } from './eventForm';
+import { busyAttendees, draftFromGroupEvent, isEnded, shiftEndDate, toggleAll, validateDraft, type EventDraft } from './eventForm';
 
 const draft = (o: Partial<EventDraft> = {}): EventDraft => ({
-  title: '遊ぶ', date: '2026-12-26', startTime: '13:00', endTime: '17:00', attendeeEmails: ['a@example.com'], ...o,
+  title: '遊ぶ', startDate: '2026-12-26', startTime: '13:00', endDate: '2026-12-26', endTime: '17:00', attendeeEmails: ['a@example.com'], ...o,
 });
 const ev = (o: Partial<CalEvent>): CalEvent => ({
   id: 'x', iCalUID: 'u', calendarId: 'c', title: 't',
@@ -58,7 +58,37 @@ test('isEnded: 終了時刻を過ぎたら true', () => {
 
 test('draftFromGroupEvent: JST の日付・時刻と全参加者', () => {
   expect(draftFromGroupEvent(group())).toEqual({
-    title: '集まり', date: '2026-12-26', startTime: '13:00', endTime: '17:30',
+    title: '集まり', startDate: '2026-12-26', startTime: '13:00', endDate: '2026-12-26', endTime: '17:30',
     attendeeEmails: ['a@example.com', 'b@example.com'],
   });
+});
+
+test('validateDraft: 終了日が後なら、終了時刻が開始時刻より早くてもよい。終了日が前・空なら time', () => {
+  expect(validateDraft(draft({ startTime: '22:00', endDate: '2026-12-27', endTime: '02:00' }))).toEqual({ ok: true });
+  expect(validateDraft(draft({ endDate: '2026-12-25' }))).toEqual({ ok: false, reason: 'time' });
+  expect(validateDraft(draft({ endDate: '' }))).toEqual({ ok: false, reason: 'time' });
+});
+
+test('busyAttendees: 日付をまたぐ予定は終了日まで判定する', () => {
+  const nextDay = ev({ start: new Date('2026-12-27T01:00:00+09:00'), end: new Date('2026-12-27T03:00:00+09:00') });
+  const d = draft({ startTime: '22:00', endDate: '2026-12-27', endTime: '02:00', attendeeEmails: ['a'] });
+  expect(busyAttendees(d, { a: [nextDay] })).toEqual(['a']);
+});
+
+test('draftFromGroupEvent: 日付をまたぐ予定。翌日 0:00 に終わる予定は終了日が翌日', () => {
+  const at = (start: string, end: string) =>
+    draftFromGroupEvent({ ...group(), start: new Date(`${start}:00+09:00`), end: new Date(`${end}:00+09:00`) });
+  expect(at('2026-12-31T22:00', '2027-01-01T02:00')).toMatchObject({
+    startDate: '2026-12-31', startTime: '22:00', endDate: '2027-01-01', endTime: '02:00',
+  });
+  const midnight = at('2026-12-31T22:00', '2027-01-01T00:00');
+  expect(midnight).toMatchObject({ endDate: '2027-01-01', endTime: '00:00' });
+  expect(validateDraft(midnight)).toEqual({ ok: true });
+});
+
+test('shiftEndDate: 開始日と同じ日数だけ終了日を動かす（月・年またぎ、前へも）', () => {
+  expect(shiftEndDate('2026-12-26', '2026-12-28', '2026-12-26')).toBe('2026-12-28');
+  expect(shiftEndDate('2026-12-26', '2026-12-31', '2026-12-27')).toBe('2027-01-01');
+  expect(shiftEndDate('2026-12-26', '2026-12-20', '2026-12-28')).toBe('2026-12-22');
+  expect(shiftEndDate('2026-12-26', '2026-12-28', '')).toBe('2026-12-28'); // 終了日が空なら開始日に合わせる
 });
