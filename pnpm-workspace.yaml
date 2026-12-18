@@ -2,3 +2,6 @@ packages:
   - shared
   - web
   - relay
+# esbuild（中継のビルド用）のインストール時スクリプトは実行しない。本体は OS 別のパッケージで入るので不要
+allowBuilds:
+  esbuild: false
